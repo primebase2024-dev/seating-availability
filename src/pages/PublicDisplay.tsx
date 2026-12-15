@@ -26,75 +26,101 @@ export default function PublicDisplay() {
   const [eventTime, setEventTime] = useState('')
   const [areas, setAreas] = useState<AreaData[]>([])
   const [loading, setLoading] = useState(true)
+  const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!eventId) return
     fetchData()
     
-    const channel = supabase
-      .channel('seating-status-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'seating_status', filter: `misa_event_id=eq.${eventId}` }, () => fetchData())
-      .subscribe()
+    // ✅ GANTI REALTIME DENGAN POLLING (5 detik)
+    const interval = setInterval(() => {
+      fetchData()
+    }, 5000) // 5000ms = 5 detik
 
-    return () => { supabase.removeChannel(channel) }
+    return () => clearInterval(interval) // Cleanup saat component unmount
   }, [eventId])
 
   async function fetchData() {
-    setLoading(true)
-    
-    const { data: eventData } = await supabase.from('misa_events').select('nama, tanggal, waktu').eq('id', eventId).single()
-    if (eventData) {
-      setEventName(eventData.nama)
-      setEventDate(eventData.tanggal)
-      setEventTime(eventData.waktu)
-    }
-
-    const { data: activeConfig } = await supabase
-      .from('event_area_config')
-      .select('area_id, seating_areas (id, nama)')
-      .eq('event_id', eventId)
-      .eq('is_active', true)
-
-    if (!activeConfig || activeConfig.length === 0) {
-      setAreas([])
-      setLoading(false)
-      return
-    }
-
-    const activeAreaIds = activeConfig.map(c => c.area_id)
-
-    const { data: colsData } = await supabase
-      .from('seating_columns')
-      .select(`id, area_id, kode, nama_display, baris, kolom, visible_in_display, is_available, seating_status (status, jumlah_tersedia)`)
-      .in('area_id', activeAreaIds)
-      .eq('is_available', true)
-      .eq('visible_in_display', true)
-      .order('baris', { ascending: true })
-      .order('kolom', { ascending: true })
-
-    if (colsData) {
-      const grouped: Record<string, AreaData> = {}
+    try {
+      setLoading(prev => areas.length === 0 ? true : prev) // Hanya tampilkan loading penuh di awal
+      setError(null)
       
-      colsData.forEach((col: any) => {
-        const areaConfig = activeConfig.find(c => c.area_id === col.area_id)
-        const areaName = areaConfig?.seating_areas?.nama || 'Area Lain'
-        const areaId = col.area_id
-        const status = col.seating_status?.[0] || { status: 'available', jumlah_tersedia: -1 }
+      const { data: eventData, error: eventError } = await supabase
+        .from('misa_events')
+        .select('nama, tanggal, waktu')
+        .eq('id', eventId)
+        .single()
+      
+      if (eventError) throw eventError
+      
+      if (eventData) {
+        setEventName(eventData.nama)
+        setEventDate(eventData.tanggal)
+        setEventTime(eventData.waktu)
+      }
 
-        if (!grouped[areaId]) {
-          grouped[areaId] = { id: areaId, nama: areaName, columns: [] }
-        }
+      const { data: activeConfig, error: configError } = await supabase
+        .from('event_area_config')
+        .select('area_id, seating_areas (id, nama)')
+        .eq('event_id', eventId)
+        .eq('is_active', true)
 
-        grouped[areaId].columns.push({
-          id: col.id, kode: col.kode, nama_display: col.nama_display || col.kode,
-          baris: col.baris || 1, kolom: col.kolom || col.kode,
-          status: status.status, jumlah_tersedia: status.jumlah_tersedia
+      if (configError) throw configError
+
+      if (!activeConfig || activeConfig.length === 0) {
+        setAreas([])
+        setLastUpdate(new Date())
+        setLoading(false)
+        return
+      }
+
+      const activeAreaIds = activeConfig.map(c => c.area_id)
+
+      const { data: colsData, error: colsError } = await supabase
+        .from('seating_columns')
+        .select(`id, area_id, kode, nama_display, baris, kolom, visible_in_display, is_available, seating_status (status, jumlah_tersedia)`)
+        .in('area_id', activeAreaIds)
+        .eq('is_available', true)
+        .eq('visible_in_display', true)
+        .order('baris', { ascending: true })
+        .order('kolom', { ascending: true })
+
+      if (colsError) throw colsError
+
+      if (colsData) {
+        const grouped: Record<string, AreaData> = {}
+        
+        colsData.forEach((col: any) => {
+          const areaConfig = activeConfig.find(c => c.area_id === col.area_id)
+          const areaName = areaConfig?.seating_areas?.nama || 'Area Lain'
+          const areaId = col.area_id
+          const status = col.seating_status?.[0] || { status: 'available', jumlah_tersedia: -1 }
+
+          if (!grouped[areaId]) {
+            grouped[areaId] = { id: areaId, nama: areaName, columns: [] }
+          }
+
+          grouped[areaId].columns.push({
+            id: col.id, 
+            kode: col.kode, 
+            nama_display: col.nama_display || col.kode,
+            baris: col.baris || 1, 
+            kolom: col.kolom || col.kode,
+            status: status.status, 
+            jumlah_tersedia: status.jumlah_tersedia
+          })
         })
-      })
 
-      setAreas(Object.values(grouped))
+        setAreas(Object.values(grouped))
+        setLastUpdate(new Date())
+      }
+    } catch (err: any) {
+      console.error('Error fetching data:', err)
+      setError('Gagal memuat data. Mencoba lagi...')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   function getStatusColor(status: string) {
@@ -120,7 +146,13 @@ export default function PublicDisplay() {
     return { maxBaris, kolomList }
   }
 
-  if (loading) return <div className="min-h-screen bg-blue-900 flex items-center justify-center"><h1 className="text-2xl md:text-4xl font-bold text-white animate-pulse">Memuat Data Kursi...</h1></div>
+  if (loading && areas.length === 0) {
+    return (
+      <div className="min-h-screen bg-blue-900 flex items-center justify-center">
+        <h1 className="text-2xl md:text-4xl font-bold text-white animate-pulse">Memuat Data Kursi...</h1>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-blue-900 text-white flex flex-col">
@@ -130,6 +162,20 @@ export default function PublicDisplay() {
         <h1 className="text-xl md:text-4xl font-bold tracking-wide mb-1 md:mb-2">KETERSEDIAAN TEMPAT DUDUK</h1>
         <h2 className="text-lg md:text-2xl font-semibold text-blue-200">{eventName || 'Event Tidak Ditemukan'}</h2>
         <p className="text-sm md:text-xl text-blue-300 mt-1">{eventDate} | Pukul {eventTime}</p>
+        
+        {/* ✅ TAMBAH: Last Update Indicator */}
+        {lastUpdate && (
+          <p className="text-xs md:text-sm text-blue-400 mt-2">
+            Update terakhir: {lastUpdate.toLocaleTimeString('id-ID')}
+          </p>
+        )}
+        
+        {/* ✅ TAMBAH: Error Indicator */}
+        {error && (
+          <p className="text-xs md:text-sm text-red-400 mt-2 animate-pulse">
+            ⚠️ {error}
+          </p>
+        )}
       </header>
 
       {/* ========================================== */}
@@ -175,7 +221,9 @@ export default function PublicDisplay() {
                                       <span className="text-[10px] font-bold leading-none">{getStatusText(col)}</span>
                                     </div>
                                   ) : (
-                                    <div className="bg-blue-900/50 rounded p-2 flex items-center justify-center min-h-[30px]"><span className="text-blue-600 text-xs">-</span></div>
+                                    <div className="bg-blue-900/50 rounded p-2 flex items-center justify-center min-h-[30px]">
+                                      <span className="text-blue-600 text-xs">-</span>
+                                    </div>
                                   )}
                                 </td>
                               )
@@ -207,7 +255,10 @@ export default function PublicDisplay() {
                   <div key={`${area.id}-${index}`} className="bg-blue-800 rounded-2xl p-6 min-w-[600px] shadow-xl border border-blue-700 flex-shrink-0">
                     <h3 className="text-3xl font-bold text-center mb-6 text-yellow-400">{area.nama}</h3>
                     <div className="bg-white text-blue-900 rounded-lg px-8 py-3 mb-6 mx-auto w-fit shadow-lg">
-                      <div className="text-center"><div className="text-2xl mb-1">✝️</div><div className="font-bold text-lg">ALTAR</div></div>
+                      <div className="text-center">
+                        <div className="text-2xl mb-1">✝️</div>
+                        <div className="font-bold text-lg">ALTAR</div>
+                      </div>
                     </div>
                     {grid && (
                       <div className="overflow-x-auto">
@@ -215,13 +266,19 @@ export default function PublicDisplay() {
                           <thead>
                             <tr>
                               <th className="border-2 border-blue-600 bg-blue-700 px-4 py-2 text-sm font-bold"></th>
-                              {grid.kolomList.map(kolom => (<th key={kolom} className="border-2 border-blue-600 bg-blue-700 px-6 py-2 text-lg font-bold min-w-[120px]">{kolom}</th>))}
+                              {grid.kolomList.map(kolom => (
+                                <th key={kolom} className="border-2 border-blue-600 bg-blue-700 px-6 py-2 text-lg font-bold min-w-[120px]">
+                                  {kolom}
+                                </th>
+                              ))}
                             </tr>
                           </thead>
                           <tbody>
                             {Array.from({ length: grid.maxBaris }, (_, i) => i + 1).map(baris => (
                               <tr key={baris}>
-                                <td className="border-2 border-blue-600 bg-blue-700 px-4 py-3 text-lg font-bold text-center min-w-[50px]">{baris}</td>
+                                <td className="border-2 border-blue-600 bg-blue-700 px-4 py-3 text-lg font-bold text-center min-w-[50px]">
+                                  {baris}
+                                </td>
                                 {grid.kolomList.map(kolom => {
                                   const col = area.columns.find(c => c.baris === baris && c.kolom === kolom)
                                   return (
@@ -233,7 +290,9 @@ export default function PublicDisplay() {
                                           <span className="text-sm font-bold tracking-wider">{getStatusText(col)}</span>
                                         </div>
                                       ) : (
-                                        <div className="bg-blue-900/50 rounded-lg p-4 flex items-center justify-center min-h-[100px]"><span className="text-blue-600 text-2xl">-</span></div>
+                                        <div className="bg-blue-900/50 rounded-lg p-4 flex items-center justify-center min-h-[100px]">
+                                          <span className="text-blue-600 text-2xl">-</span>
+                                        </div>
                                       )}
                                     </td>
                                   )
@@ -254,15 +313,31 @@ export default function PublicDisplay() {
 
       {/* FOOTER LEGEND (Responsive) */}
       <footer className="bg-blue-950 p-3 md:p-4 flex justify-center gap-4 md:gap-8 text-sm md:text-xl font-semibold z-20 border-t border-blue-800 flex-wrap">
-        <div className="flex items-center gap-2"><div className="w-6 h-6 md:w-8 md:h-8 rounded bg-green-500"></div> Tersedia</div>
-        <div className="flex items-center gap-2"><div className="w-6 h-6 md:w-8 md:h-8 rounded bg-yellow-400"></div> Hampir Penuh</div>
-        <div className="flex items-center gap-2"><div className="w-6 h-6 md:w-8 md:h-8 rounded bg-red-500"></div> Penuh</div>
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 md:w-8 md:h-8 rounded bg-green-500"></div>
+          Tersedia
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 md:w-8 md:h-8 rounded bg-yellow-400"></div>
+          Hampir Penuh
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 md:w-8 md:h-8 rounded bg-red-500"></div>
+          Penuh
+        </div>
       </footer>
 
       <style>{`
-        @keyframes marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
-        .animate-marquee { animation: marquee 15s linear infinite; }
-        .scroll-content:hover { animation-play-state: paused; }
+        @keyframes marquee { 
+          0% { transform: translateX(0); } 
+          100% { transform: translateX(-50%); } 
+        }
+        .animate-marquee { 
+          animation: marquee 15s linear infinite; 
+        }
+        .scroll-content:hover { 
+          animation-play-state: paused; 
+        }
       `}</style>
     </div>
   )
