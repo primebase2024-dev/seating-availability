@@ -2,18 +2,8 @@ import { useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 
-// ============================================================
-// 🏛️ MULTI-TENANT CONFIG
-// ============================================================
-// Strategi: query param `?t={tenantId}` di URL.
-// Contoh: /display/live?t=2a84f748-353a-4f1d-b2d0-6d57130792e2
-//
-// Untuk produksi multi-paroki sejati, pertimbangkan:
-//   - Subdomain per paroki: harapanindah.gerejakatolik.workers.dev
-//   - Path: /display/{tenantId}/live
-//
-// Default di bawah hanya fallback jika ?t= tidak diberikan.
 const DEFAULT_TENANT_ID = '2a84f748-353a-4f1d-b2d0-6d57130792e2'
+const SLIDE_DURATION = 8000
 
 interface ColumnData {
   id: string
@@ -32,17 +22,10 @@ interface AreaData {
   columns: ColumnData[]
 }
 
-// ⏱️ Durasi setiap ruang tampil (8 detik)
-const SLIDE_DURATION = 8000
-
 export default function PublicDisplay() {
   const { eventId } = useParams<{ eventId: string }>()
   const [searchParams] = useSearchParams()
-
-  // ✅ Multi-tenant: ambil tenant dari query param, fallback ke default
   const tenantId: string = searchParams.get('t') || DEFAULT_TENANT_ID
-
-  // ✅ Mode live: URL = /display/live
   const isLiveMode = eventId === 'live'
 
   const [eventName, setEventName] = useState('')
@@ -54,17 +37,15 @@ export default function PublicDisplay() {
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  // Toggle Header
+  // ✅ Toggle Header (H) & Footer (F)
   const [showHeader, setShowHeader] = useState(true)
+  const [showFooter, setShowFooter] = useState(true)
 
-  // Carousel State
   const [currentIndex, setCurrentIndex] = useState(0)
-
-  // ID event yang benar-benar di-fetch (hasil resolve saat mode live)
   const [targetEventId, setTargetEventId] = useState<string | null>(null)
 
   // ============================================================
-  // 1. RESOLVE EVENT AKTIF (untuk mode live)
+  // 1. RESOLVE EVENT AKTIF — ✅ FIX: order('created_at') bukan 'updated_at'
   // ============================================================
   async function resolveActiveEventId(): Promise<string | null> {
     const { data, error } = await supabase
@@ -72,10 +53,9 @@ export default function PublicDisplay() {
       .select('id')
       .eq('tenant_id', tenantId)
       .eq('status', 'active')
-      .order('updated_at', { ascending: false })
+      .order('created_at', { ascending: false })   // ✅ kolom yang ADA di DB
       .limit(1)
       .maybeSingle()
-
     if (error) {
       console.error('Error resolving active event:', error)
       return null
@@ -84,7 +64,7 @@ export default function PublicDisplay() {
   }
 
   // ============================================================
-  // 2. FETCH DATA (menerima id event sebagai parameter)
+  // 2. FETCH DATA
   // ============================================================
   async function fetchData(id: string) {
     try {
@@ -96,13 +76,11 @@ export default function PublicDisplay() {
         .select('nama, tanggal, waktu, status')
         .eq('id', id)
         .single()
-
       if (eventError) throw eventError
       if (eventData) {
         setEventName(eventData.nama ?? '')
         setEventDate(eventData.tanggal ?? '')
         setEventTime(eventData.waktu ?? '')
-        // ✅ Fix TS: eventData.status bisa undefined → fallback 'draft'
         setEventStatus(eventData.status ?? 'draft')
       }
 
@@ -111,7 +89,6 @@ export default function PublicDisplay() {
         .select('area_id')
         .eq('event_id', id)
         .eq('is_active', true)
-
       if (configError) throw configError
 
       if (!activeConfig || activeConfig.length === 0) {
@@ -127,7 +104,6 @@ export default function PublicDisplay() {
         .from('seating_areas')
         .select('*')
         .in('id', activeAreaIds)
-
       if (areaError) throw areaError
 
       const areaMap = new Map<string, { nama: string; urutan: number }>()
@@ -149,37 +125,23 @@ export default function PublicDisplay() {
         .eq('visible_in_display', true)
         .order('baris', { ascending: true })
         .order('kolom', { ascending: true })
-
       if (colsError) throw colsError
 
       if (colsData) {
         const grouped: Record<string, AreaData> = {}
-
         colsData.forEach((col: any) => {
           const areaInfo = areaMap.get(col.area_id) || { nama: 'Area Lain', urutan: 999 }
           const areaId = col.area_id
           const status = col.seating_status?.[0] || { status: 'available', jumlah_tersedia: -1 }
-
           if (!grouped[areaId]) {
-            grouped[areaId] = {
-              id: areaId,
-              nama: areaInfo.nama,
-              urutan: areaInfo.urutan,
-              columns: []
-            }
+            grouped[areaId] = { id: areaId, nama: areaInfo.nama, urutan: areaInfo.urutan, columns: [] }
           }
-
           grouped[areaId].columns.push({
-            id: col.id,
-            kode: col.kode,
-            nama_display: col.nama_display || col.kode,
-            baris: col.baris || 1,
-            kolom: col.kolom || col.kode,
-            status: status.status,
-            jumlah_tersedia: status.jumlah_tersedia
+            id: col.id, kode: col.kode, nama_display: col.nama_display || col.kode,
+            baris: col.baris || 1, kolom: col.kolom || col.kode,
+            status: status.status, jumlah_tersedia: status.jumlah_tersedia
           })
         })
-
         const finalAreas = Object.values(grouped).sort((a, b) => a.urutan - b.urutan)
         setAreas(finalAreas)
         setLastUpdate(new Date())
@@ -196,13 +158,9 @@ export default function PublicDisplay() {
   // 3. USE EFFECT UTAMA (resolve + polling)
   // ============================================================
   useEffect(() => {
-    // ✅ Guard: eventId bisa undefined dari useParams
     if (!eventId) return
-
-    // ✅ Narrowing: simpan ke variabel lokal agar TS yakin tidak undefined di closure
     const currentEventId: string = eventId
     const currentIsLive = currentEventId === 'live'
-
     let mounted = true
 
     async function init() {
@@ -221,36 +179,28 @@ export default function PublicDisplay() {
         await fetchData(currentEventId)
       }
     }
-
     init()
 
     const interval = setInterval(async () => {
       if (!mounted) return
       if (currentIsLive) {
         const activeId = await resolveActiveEventId()
-        if (activeId) {
-          setTargetEventId(activeId)
-          await fetchData(activeId)
-        }
+        if (activeId) { setTargetEventId(activeId); await fetchData(activeId) }
       } else {
         await fetchData(currentEventId)
       }
     }, 5000)
 
-    return () => {
-      mounted = false
-      clearInterval(interval)
-    }
+    return () => { mounted = false; clearInterval(interval) }
   }, [eventId])
 
   // ============================================================
-  // 4. TOMBOL 'H' UNTUK HIDE/SHOW HEADER
+  // 4. TOMBOL 'H' (header) & 'F' (footer)
   // ============================================================
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'h' || e.key === 'H') {
-        setShowHeader(prev => !prev)
-      }
+      if (e.key === 'h' || e.key === 'H') setShowHeader(prev => !prev)
+      if (e.key === 'f' || e.key === 'F') setShowFooter(prev => !prev)
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -267,9 +217,6 @@ export default function PublicDisplay() {
     return () => clearInterval(timer)
   }, [areas.length])
 
-  // ============================================================
-  // HELPER
-  // ============================================================
   function getStatusColor(status: string) {
     switch (status) {
       case 'full': return 'bg-red-600 text-white'
@@ -295,9 +242,6 @@ export default function PublicDisplay() {
 
   const safeIndex = areas.length > 0 ? currentIndex % areas.length : 0
 
-  // ============================================================
-  // RENDER
-  // ============================================================
   if (loading && areas.length === 0) {
     return (
       <div className="h-screen bg-slate-950 flex items-center justify-center">
@@ -307,16 +251,35 @@ export default function PublicDisplay() {
   }
 
   return (
-    // ✅ FIX FOOTER: h-screen (bukan min-h-screen) + overflow-hidden di root
     <div className="h-screen bg-slate-950 text-slate-100 flex flex-col overflow-hidden">
 
-      {/* STATUS GUARD: Overlay jika event spesifik TIDAK aktif */}
+      {/* ============================================================ */}
+      {/* ✅ BADGE STATUS MENGAMBANG (floating) — tidak ikut ter-hide    */}
+      {/* ============================================================ */}
+      {eventStatus === 'active' && (
+        <div className="fixed top-3 left-3 z-30 inline-flex items-center gap-2 text-xs md:text-sm font-bold text-green-400 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-green-700/50 shadow-lg">
+          <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+          SEDANG BERLANGSUNG
+        </div>
+      )}
+      {eventStatus === 'completed' && (
+        <div className="fixed top-3 left-3 z-30 inline-flex items-center gap-2 text-xs md:text-sm font-bold text-slate-400 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-slate-700/50 shadow-lg">
+          SELESAI
+        </div>
+      )}
+      {eventStatus === 'draft' && (
+        <div className="fixed top-3 left-3 z-30 inline-flex items-center gap-2 text-xs md:text-sm font-bold text-yellow-500 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-yellow-700/50 shadow-lg">
+          DRAFT
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* STATUS GUARD (link per-event yang TIDAK aktif)               */}
+      {/* ============================================================ */}
       {!isLiveMode && eventStatus && eventStatus !== 'active' && (
         <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur flex items-center justify-center p-6">
           <div className="bg-slate-900 border border-slate-700 rounded-2xl p-8 md:p-12 max-w-lg text-center shadow-2xl">
-            <div className="text-6xl mb-4">
-              {eventStatus === 'completed' ? '🕊️' : '⏳'}
-            </div>
+            <div className="text-6xl mb-4">{eventStatus === 'completed' ? '🕊️' : '⏳'}</div>
             <h2 className="text-2xl md:text-3xl font-black text-slate-100 mb-2">
               {eventStatus === 'completed' ? 'Misa Telah Selesai' : 'Misa Belum Dimulai'}
             </h2>
@@ -332,32 +295,17 @@ export default function PublicDisplay() {
         </div>
       )}
 
-      {/* HEADER */}
+      {/* HEADER (toggle H) */}
       {showHeader && (
         <header className="bg-slate-900 p-3 md:p-5 text-center shadow-lg z-20 border-b border-slate-800 transition-all duration-300 flex-shrink-0">
           <h1 className="text-lg md:text-3xl font-bold tracking-wide mb-1 text-blue-400">KETERSEDIAAN TEMPAT DUDUK</h1>
           <h2 className="text-base md:text-2xl font-semibold text-slate-200">{eventName || 'Event Tidak Ditemukan'}</h2>
           <p className="text-xs md:text-lg text-slate-400 mt-1">{eventDate} | Pukul {eventTime}</p>
-
-          {eventStatus === 'active' && (
-            <span className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-green-400 mt-2">
-              <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-              SEDANG BERLANGSUNG
-            </span>
-          )}
-          {eventStatus === 'completed' && (
-            <span className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-slate-500 mt-2">SELESAI</span>
-          )}
-          {eventStatus === 'draft' && (
-            <span className="inline-flex items-center gap-1 text-xs md:text-sm font-bold text-yellow-500 mt-2">DRAFT</span>
-          )}
-
           {isLiveMode && (
             <span className="block text-[10px] md:text-xs text-blue-500 mt-1 font-mono">
               📡 Mode LIVE — otomatis mengikuti event aktif
             </span>
           )}
-
           {lastUpdate && (
             <p className="text-[10px] md:text-sm text-slate-500 mt-1">Update terakhir: {lastUpdate.toLocaleTimeString('id-ID')}</p>
           )}
@@ -367,8 +315,7 @@ export default function PublicDisplay() {
         </header>
       )}
 
-      {/* MAIN CONTENT */}
-      {/* ✅ FIX FOOTER: flex-1 + min-h-0 (KRITIS agar flex child bisa scroll) */}
+      {/* MAIN */}
       <main className="flex-1 min-h-0 relative w-full overflow-hidden">
 
         {/* MOBILE VIEW */}
@@ -491,30 +438,35 @@ export default function PublicDisplay() {
         </div>
       </main>
 
-      {/* ✅ FOOTER: flex-shrink-0 agar tidak di-compress saat zoom */}
-      <footer className="bg-slate-900 border-t border-slate-800 p-3 md:p-4 z-20 flex-shrink-0">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-3 md:gap-6">
-          <div className="flex flex-wrap justify-center gap-4 md:gap-6 text-xs md:text-sm font-semibold text-slate-300">
-            <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-emerald-600"></div>Tersedia</div>
-            <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-yellow-500"></div>Hampir Penuh</div>
-            <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-red-600"></div>Penuh</div>
-          </div>
-          <div className="flex flex-wrap justify-center items-center gap-4 md:gap-8 text-xs md:text-sm">
-            <span className="flex items-center gap-2 text-emerald-400 font-mono">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Area Aktif: {areas.length} Ruang
-            </span>
-            {areas.length > 0 && (
-              <span className="text-blue-300 font-medium flex items-center gap-2">
-                ▶ Sedang tampil: {areas[safeIndex]?.nama}
+      {/* ============================================================ */}
+      {/* ✅ FOOTER (toggle F) — diperlakukan sama seperti header        */}
+      {/* ============================================================ */}
+      {showFooter && (
+        <footer className="bg-slate-900 border-t border-slate-800 p-3 md:p-4 z-20 flex-shrink-0">
+          <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-3 md:gap-6">
+            <div className="flex flex-wrap justify-center gap-4 md:gap-6 text-xs md:text-sm font-semibold text-slate-300">
+              <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-emerald-600"></div>Tersedia</div>
+              <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-yellow-500"></div>Hampir Penuh</div>
+              <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-red-600"></div>Penuh</div>
+            </div>
+            <div className="flex flex-wrap justify-center items-center gap-4 md:gap-8 text-xs md:text-sm">
+              <span className="flex items-center gap-2 text-emerald-400 font-mono">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                Area Aktif: {areas.length} Ruang
               </span>
-            )}
-            <span className="hidden md:flex items-center gap-2 text-slate-600">
-              Tekan <kbd className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 font-mono">H</kbd> hide/show header
-            </span>
+              {areas.length > 0 && (
+                <span className="text-blue-300 font-medium flex items-center gap-2">
+                  ▶ Sedang tampil: {areas[safeIndex]?.nama}
+                </span>
+              )}
+              <span className="hidden md:flex items-center gap-2 text-slate-600">
+                <kbd className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 font-mono">H</kbd> header
+                <kbd className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 font-mono">F</kbd> footer
+              </span>
+            </div>
           </div>
-        </div>
-      </footer>
+        </footer>
+      )}
     </div>
   )
 }
