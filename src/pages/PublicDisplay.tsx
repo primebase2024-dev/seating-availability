@@ -28,22 +28,36 @@ export default function PublicDisplay() {
   const [loading, setLoading] = useState(true)
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
   const [error, setError] = useState<string | null>(null)
+  
+  // ✅ STATE UNTUK TOGGLE HEADER (Tombol 'h')
+  const [showHeader, setShowHeader] = useState(true)
 
   useEffect(() => {
     if (!eventId) return
     fetchData()
     
-    // ✅ GANTI REALTIME DENGAN POLLING (5 detik)
+    // ✅ POLLING 5 DETIK (Tidak akan mengganggu animasi karena key stabil)
     const interval = setInterval(() => {
       fetchData()
-    }, 5000) // 5000ms = 5 detik
+    }, 5000)
 
-    return () => clearInterval(interval) // Cleanup saat component unmount
+    return () => clearInterval(interval)
   }, [eventId])
+
+  // ✅ LISTENER TOMBOL 'h' UNTUK HIDE/SHOW HEADER
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'h' || e.key === 'H') {
+        setShowHeader(prev => !prev)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   async function fetchData() {
     try {
-      setLoading(prev => areas.length === 0 ? true : prev) // Hanya tampilkan loading penuh di awal
+      setLoading(prev => areas.length === 0 ? true : prev)
       setError(null)
       
       const { data: eventData, error: eventError } = await supabase
@@ -125,10 +139,10 @@ export default function PublicDisplay() {
 
   function getStatusColor(status: string) {
     switch (status) {
-      case 'full': return 'bg-red-500 text-white'
-      case 'limited': return 'bg-yellow-400 text-black'
-      case 'unavailable': return 'bg-gray-400 text-white'
-      default: return 'bg-green-500 text-white'
+      case 'full': return 'bg-red-600 text-white'
+      case 'limited': return 'bg-yellow-500 text-black'
+      case 'unavailable': return 'bg-slate-600 text-slate-300'
+      default: return 'bg-emerald-600 text-white'
     }
   }
 
@@ -148,50 +162,51 @@ export default function PublicDisplay() {
 
   if (loading && areas.length === 0) {
     return (
-      <div className="min-h-screen bg-blue-900 flex items-center justify-center">
-        <h1 className="text-2xl md:text-4xl font-bold text-white animate-pulse">Memuat Data Kursi...</h1>
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <h1 className="text-2xl md:text-4xl font-bold text-slate-300 animate-pulse">Memuat Data Kursi...</h1>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-blue-900 text-white flex flex-col">
+    // ✅ NIGHTMODE/DARKMODE FRIENDLY: Menggunakan slate-950 sebagai base (lebih gelap & nyaman di mata)
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       
-      {/* HEADER (Responsive Font Size) */}
-      <header className="bg-blue-800 p-4 md:p-6 text-center shadow-lg z-20 border-b border-blue-700">
-        <h1 className="text-xl md:text-4xl font-bold tracking-wide mb-1 md:mb-2">KETERSEDIAAN TEMPAT DUDUK</h1>
-        <h2 className="text-lg md:text-2xl font-semibold text-blue-200">{eventName || 'Event Tidak Ditemukan'}</h2>
-        <p className="text-sm md:text-xl text-blue-300 mt-1">{eventDate} | Pukul {eventTime}</p>
-        
-        {/* ✅ TAMBAH: Last Update Indicator */}
-        {lastUpdate && (
-          <p className="text-xs md:text-sm text-blue-400 mt-2">
-            Update terakhir: {lastUpdate.toLocaleTimeString('id-ID')}
-          </p>
-        )}
-        
-        {/* ✅ TAMBAH: Error Indicator */}
-        {error && (
-          <p className="text-xs md:text-sm text-red-400 mt-2 animate-pulse">
-            ⚠️ {error}
-          </p>
-        )}
-      </header>
+      {/* ✅ HEADER (Bisa di-hide dengan tombol 'h') */}
+      {showHeader && (
+        <header className="bg-slate-900 p-4 md:p-6 text-center shadow-lg z-20 border-b border-slate-800 transition-all duration-300">
+          <h1 className="text-xl md:text-4xl font-bold tracking-wide mb-1 md:mb-2 text-blue-400">KETERSEDIAAN TEMPAT DUDUK</h1>
+          <h2 className="text-lg md:text-2xl font-semibold text-slate-200">{eventName || 'Event Tidak Ditemukan'}</h2>
+          <p className="text-sm md:text-xl text-slate-400 mt-1">{eventDate} | Pukul {eventTime}</p>
+          
+          {lastUpdate && (
+            <p className="text-xs md:text-sm text-slate-500 mt-2">
+              Update terakhir: {lastUpdate.toLocaleTimeString('id-ID')}
+            </p>
+          )}
+          
+          {error && (
+            <p className="text-xs md:text-sm text-red-400 mt-2 animate-pulse">
+              ⚠️ {error}
+            </p>
+          )}
+        </header>
+      )}
 
       {/* ========================================== */}
       {/* MOBILE VIEW (Scrollable, No Animation)     */}
       {/* ========================================== */}
       <div className="block md:hidden flex-1 overflow-y-auto p-4 space-y-6 pb-20">
         {areas.length === 0 ? (
-          <div className="text-center text-white text-lg mt-10">Belum ada Area yang diaktifkan.</div>
+          <div className="text-center text-slate-400 text-lg mt-10">Belum ada Area yang diaktifkan.</div>
         ) : (
           areas.map((area) => {
             const grid = generateGrid(area.columns)
             return (
-              <div key={area.id} className="bg-blue-800 rounded-xl p-4 shadow-xl border border-blue-700">
-                <h1 className="text-xl font-bold text-center mb-4 text-yellow-400 border-b border-blue-700 pb-2">{area.nama}</h1>
+              <div key={area.id} className="bg-slate-900 rounded-xl p-4 shadow-xl border border-slate-800">
+                <h1 className="text-xl font-bold text-center mb-4 text-blue-400 border-b border-slate-800 pb-2">{area.nama}</h1>
                 
-                <div className="bg-white text-blue-900 rounded-lg px-4 py-2 mb-4 mx-auto w-fit shadow-lg flex items-center gap-2">
+                <div className="bg-slate-200 text-slate-900 rounded-lg px-4 py-2 mb-4 mx-auto w-fit shadow-lg flex items-center gap-2">
                   <div className="text-xl">✝️</div>
                   <div className="font-bold">ALTAR</div>
                 </div>
@@ -201,28 +216,28 @@ export default function PublicDisplay() {
                     <table className="border-collapse w-fit mx-auto">
                       <thead>
                         <tr>
-                          <th className="border border-blue-600 bg-blue-700 px-2 py-1 text-xs font-bold"></th>
+                          <th className="border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-slate-400"></th>
                           {grid.kolomList.map(kolom => (
-                            <th key={kolom} className="border border-blue-600 bg-blue-700 px-3 py-1 text-xs font-bold min-w-[40px]">{kolom}</th>
+                            <th key={kolom} className="border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-bold min-w-[40px] text-slate-300">{kolom}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
                         {Array.from({ length: grid.maxBaris }, (_, i) => i + 1).map(baris => (
                           <tr key={baris}>
-                            <td className="border border-blue-600 bg-blue-700 px-2 py-1 text-xs font-bold text-center">{baris}</td>
+                            <td className="border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-center text-slate-400">{baris}</td>
                             {grid.kolomList.map(kolom => {
                               const col = area.columns.find(c => c.baris === baris && c.kolom === kolom)
                               return (
-                                <td key={`${baris}-${kolom}`} className="border border-blue-600 p-1">
+                                <td key={`${baris}-${kolom}`} className="border border-slate-700 p-1">
                                   {col ? (
                                     <div className={`rounded p-2 flex flex-col items-center justify-center shadow-sm ${getStatusColor(col.status)}`}>
                                       <span className="text-[10px] font-bold opacity-80 leading-none mb-1">{col.nama_display}</span>
                                       <span className="text-[10px] font-bold leading-none">{getStatusText(col)}</span>
                                     </div>
                                   ) : (
-                                    <div className="bg-blue-900/50 rounded p-2 flex items-center justify-center min-h-[30px]">
-                                      <span className="text-blue-600 text-xs">-</span>
+                                    <div className="bg-slate-950/50 rounded p-2 flex items-center justify-center min-h-[30px]">
+                                      <span className="text-slate-700 text-xs">-</span>
                                     </div>
                                   )}
                                 </td>
@@ -245,16 +260,17 @@ export default function PublicDisplay() {
       {/* ========================================== */}
       <div className="hidden md:flex flex-1 items-center relative overflow-hidden py-10">
         {areas.length === 0 ? (
-          <div className="w-full text-center text-white text-2xl">Belum ada Area yang diaktifkan untuk Event ini.</div>
+          <div className="w-full text-center text-slate-400 text-2xl">Belum ada Area yang diaktifkan untuk Event ini.</div>
         ) : (
           <div className="scroll-container w-full overflow-hidden">
+            {/* ✅ DIPERBAIKI: Duplikasi 4x dan translate -25% agar mulus di layar lebar (4K/Ultrawide) */}
             <div className="scroll-content flex gap-8 animate-marquee">
-              {[...areas, ...areas].map((area, index) => {
+              {[...areas, ...areas, ...areas, ...areas].map((area, index) => {
                 const grid = generateGrid(area.columns)
                 return (
-                  <div key={`${area.id}-${index}`} className="bg-blue-800 rounded-2xl p-6 min-w-[600px] shadow-xl border border-blue-700 flex-shrink-0">
-                    <h3 className="text-3xl font-bold text-center mb-6 text-yellow-400">{area.nama}</h3>
-                    <div className="bg-white text-blue-900 rounded-lg px-8 py-3 mb-6 mx-auto w-fit shadow-lg">
+                  <div key={`${area.id}-${index}`} className="bg-slate-900 rounded-2xl p-6 min-w-[600px] shadow-xl border border-slate-800 flex-shrink-0">
+                    <h3 className="text-3xl font-bold text-center mb-6 text-blue-400">{area.nama}</h3>
+                    <div className="bg-slate-200 text-slate-900 rounded-lg px-8 py-3 mb-6 mx-auto w-fit shadow-lg">
                       <div className="text-center">
                         <div className="text-2xl mb-1">✝️</div>
                         <div className="font-bold text-lg">ALTAR</div>
@@ -265,9 +281,9 @@ export default function PublicDisplay() {
                         <table className="border-collapse w-fit mx-auto">
                           <thead>
                             <tr>
-                              <th className="border-2 border-blue-600 bg-blue-700 px-4 py-2 text-sm font-bold"></th>
+                              <th className="border-2 border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-400"></th>
                               {grid.kolomList.map(kolom => (
-                                <th key={kolom} className="border-2 border-blue-600 bg-blue-700 px-6 py-2 text-lg font-bold min-w-[120px]">
+                                <th key={kolom} className="border-2 border-slate-700 bg-slate-800 px-6 py-2 text-lg font-bold min-w-[120px] text-slate-300">
                                   {kolom}
                                 </th>
                               ))}
@@ -276,13 +292,13 @@ export default function PublicDisplay() {
                           <tbody>
                             {Array.from({ length: grid.maxBaris }, (_, i) => i + 1).map(baris => (
                               <tr key={baris}>
-                                <td className="border-2 border-blue-600 bg-blue-700 px-4 py-3 text-lg font-bold text-center min-w-[50px]">
+                                <td className="border-2 border-slate-700 bg-slate-800 px-4 py-3 text-lg font-bold text-center min-w-[50px] text-slate-400">
                                   {baris}
                                 </td>
                                 {grid.kolomList.map(kolom => {
                                   const col = area.columns.find(c => c.baris === baris && c.kolom === kolom)
                                   return (
-                                    <td key={`${baris}-${kolom}`} className="border-2 border-blue-600 p-2">
+                                    <td key={`${baris}-${kolom}`} className="border-2 border-slate-700 p-2">
                                       {col ? (
                                         <div className={`rounded-lg p-4 flex flex-col items-center justify-center shadow-md transition-all ${getStatusColor(col.status)}`}>
                                           <span className="text-xs font-medium opacity-80 mb-1">KOLOM</span>
@@ -290,8 +306,8 @@ export default function PublicDisplay() {
                                           <span className="text-sm font-bold tracking-wider">{getStatusText(col)}</span>
                                         </div>
                                       ) : (
-                                        <div className="bg-blue-900/50 rounded-lg p-4 flex items-center justify-center min-h-[100px]">
-                                          <span className="text-blue-600 text-2xl">-</span>
+                                        <div className="bg-slate-950/50 rounded-lg p-4 flex items-center justify-center min-h-[100px]">
+                                          <span className="text-slate-700 text-2xl">-</span>
                                         </div>
                                       )}
                                     </td>
@@ -311,29 +327,34 @@ export default function PublicDisplay() {
         )}
       </div>
 
-      {/* FOOTER LEGEND (Responsive) */}
-      <footer className="bg-blue-950 p-3 md:p-4 flex justify-center gap-4 md:gap-8 text-sm md:text-xl font-semibold z-20 border-t border-blue-800 flex-wrap">
+      {/* FOOTER LEGEND (Responsive & Darkmode Friendly) */}
+      <footer className="bg-slate-900 p-3 md:p-4 flex justify-center gap-4 md:gap-8 text-sm md:text-xl font-semibold z-20 border-t border-slate-800 flex-wrap text-slate-300">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 md:w-8 md:h-8 rounded bg-green-500"></div>
+          <div className="w-6 h-6 md:w-8 md:h-8 rounded bg-emerald-600 shadow-sm"></div>
           Tersedia
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 md:w-8 md:h-8 rounded bg-yellow-400"></div>
+          <div className="w-6 h-6 md:w-8 md:h-8 rounded bg-yellow-500 shadow-sm"></div>
           Hampir Penuh
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 md:w-8 md:h-8 rounded bg-red-500"></div>
+          <div className="w-6 h-6 md:w-8 md:h-8 rounded bg-red-600 shadow-sm"></div>
           Penuh
+        </div>
+        {/* ✅ HINT: Menampilkan petunjuk tombol 'h' secara halus */}
+        <div className="hidden md:flex items-center gap-2 text-slate-600 text-xs md:text-sm ml-4 border-l border-slate-700 pl-4">
+          Tekan <kbd className="bg-slate-800 px-2 py-1 rounded border border-slate-700 font-mono">H</kbd> untuk hide/show header
         </div>
       </footer>
 
       <style>{`
+        /* ✅ DIPERBAIKI: Animasi marquee menggunakan -25% karena konten diduplikasi 4x */
         @keyframes marquee { 
           0% { transform: translateX(0); } 
-          100% { transform: translateX(-50%); } 
+          100% { transform: translateX(-25%); } 
         }
         .animate-marquee { 
-          animation: marquee 15s linear infinite; 
+          animation: marquee 25s linear infinite; 
         }
         .scroll-content:hover { 
           animation-play-state: paused; 
