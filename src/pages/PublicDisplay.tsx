@@ -19,12 +19,12 @@ interface AreaData {
   columns: ColumnData[]
 }
 
-// ⏱️ Durasi tiap ruang tampil full-screen (ms). 12 ruang → 1 siklus ~96 detik
-const SLIDE_DURATION = 8000
+// ⏱️ Durasi setiap ruang tampil (8 detik)
+const SLIDE_DURATION = 8000 
 
 export default function PublicDisplay() {
   const { eventId } = useParams<{ eventId: string }>()
-
+  
   const [eventName, setEventName] = useState('')
   const [eventDate, setEventDate] = useState('')
   const [eventTime, setEventTime] = useState('')
@@ -32,47 +32,56 @@ export default function PublicDisplay() {
   const [loading, setLoading] = useState(true)
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
   const [error, setError] = useState<string | null>(null)
+  
+  // Toggle Header
   const [showHeader, setShowHeader] = useState(true)
+  
+  // Carousel State
+  const [currentIndex, setCurrentIndex] = useState(0)
 
-  // 🎬 State carousel
-  const [current, setCurrent] = useState(0)
-  const [isPaused, setIsPaused] = useState(false)
-
+  // 1. Fetch Data & Polling
   useEffect(() => {
     if (!eventId) return
     fetchData()
-    const interval = setInterval(() => fetchData(), 5000)
+    
+    const interval = setInterval(() => {
+      fetchData()
+    }, 5000)
+
     return () => clearInterval(interval)
   }, [eventId])
 
-  // ⌨️ Tombol 'h' untuk hide/show header
+  // 2. Tombol 'H' untuk Hide/Show Header
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'h' || e.key === 'H') setShowHeader(prev => !prev)
+      if (e.key === 'h' || e.key === 'H') {
+        setShowHeader(prev => !prev)
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  // 🔁 Auto-rotate carousel (TIDAK di-reset oleh polling karena index terpisah)
+  // 3. Auto-Rotate Carousel (Full Screen)
   useEffect(() => {
-    if (isPaused || areas.length <= 1) return
-    const t = setInterval(() => {
-      setCurrent(c => (c + 1) % areas.length)
+    if (areas.length <= 1) return
+    const timer = setInterval(() => {
+      setCurrentIndex(prev => (prev + 1) % areas.length)
     }, SLIDE_DURATION)
-    return () => clearInterval(t)
-  }, [areas.length, isPaused])
+    return () => clearInterval(timer)
+  }, [areas.length])
 
   async function fetchData() {
     try {
       setLoading(prev => areas.length === 0 ? true : prev)
       setError(null)
-
+      
       const { data: eventData, error: eventError } = await supabase
         .from('misa_events')
         .select('nama, tanggal, waktu')
         .eq('id', eventId)
         .single()
+      
       if (eventError) throw eventError
       if (eventData) {
         setEventName(eventData.nama)
@@ -80,12 +89,13 @@ export default function PublicDisplay() {
         setEventTime(eventData.waktu)
       }
 
-      // ✅ Ambil 'urutan' dari seating_areas agar urutan slide stabil
+      // Ambil data area beserta 'urutan' untuk sorting
       const { data: activeConfig, error: configError } = await supabase
         .from('event_area_config')
         .select('area_id, seating_areas (id, nama, urutan)')
         .eq('event_id', eventId)
         .eq('is_active', true)
+
       if (configError) throw configError
 
       if (!activeConfig || activeConfig.length === 0) {
@@ -105,10 +115,12 @@ export default function PublicDisplay() {
         .eq('visible_in_display', true)
         .order('baris', { ascending: true })
         .order('kolom', { ascending: true })
+
       if (colsError) throw colsError
 
       if (colsData) {
         const grouped: Record<string, AreaData> = {}
+        
         colsData.forEach((col: any) => {
           const areaConfig = activeConfig.find(c => c.area_id === col.area_id)
           const areaName = areaConfig?.seating_areas?.nama || 'Area Lain'
@@ -119,18 +131,15 @@ export default function PublicDisplay() {
           if (!grouped[areaId]) {
             grouped[areaId] = { id: areaId, nama: areaName, urutan: areaUrutan, columns: [] }
           }
+
           grouped[areaId].columns.push({
-            id: col.id,
-            kode: col.kode,
-            nama_display: col.nama_display || col.kode,
-            baris: col.baris || 1,
-            kolom: col.kolom || col.kode,
-            status: status.status,
-            jumlah_tersedia: status.jumlah_tersedia
+            id: col.id, kode: col.kode, nama_display: col.nama_display || col.kode,
+            baris: col.baris || 1, kolom: col.kolom || col.kode,
+            status: status.status, jumlah_tersedia: status.jumlah_tersedia
           })
         })
 
-        // ✅ Sort by 'urutan' → slide 1..12 sesuai denah fisik gereja
+        // ✅ SORTING BERDASARKAN 'URUTAN' DARI DATABASE
         const finalAreas = Object.values(grouped).sort((a, b) => a.urutan - b.urutan)
         setAreas(finalAreas)
         setLastUpdate(new Date())
@@ -166,8 +175,8 @@ export default function PublicDisplay() {
     return { maxBaris, kolomList }
   }
 
-  // Clamp index agar aman jika jumlah area berubah saat polling
-  const idx = areas.length > 0 ? Math.min(current, areas.length - 1) : 0
+  // Clamp index agar tidak error jika data berubah saat polling
+  const safeIndex = areas.length > 0 ? currentIndex % areas.length : 0
 
   if (loading && areas.length === 0) {
     return (
@@ -178,10 +187,11 @@ export default function PublicDisplay() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col overflow-hidden">
+      
+      {/* HEADER */}
       {showHeader && (
-        <header className="bg-slate-900 p-3 md:p-5 text-center shadow-lg z-20 border-b border-slate-800">
+        <header className="bg-slate-900 p-3 md:p-5 text-center shadow-lg z-20 border-b border-slate-800 transition-all duration-300">
           <h1 className="text-lg md:text-3xl font-bold tracking-wide mb-1 text-blue-400">KETERSEDIAAN TEMPAT DUDUK</h1>
           <h2 className="text-base md:text-2xl font-semibold text-slate-200">{eventName || 'Event Tidak Ditemukan'}</h2>
           <p className="text-xs md:text-lg text-slate-400 mt-1">{eventDate} | Pukul {eventTime}</p>
@@ -194,92 +204,82 @@ export default function PublicDisplay() {
         </header>
       )}
 
-      {/* ========================================== */}
-      {/* MOBILE: list scroll biasa (semua 12 tampil) */}
-      {/* ========================================== */}
-      <div className="block md:hidden flex-1 overflow-y-auto p-4 space-y-6 pb-24">
-        {areas.length === 0 ? (
-          <div className="text-center text-slate-400 text-lg mt-10">Belum ada Area yang diaktifkan.</div>
-        ) : (
-          areas.map((area) => {
-            const grid = generateGrid(area.columns)
-            return (
-              <div key={area.id} className="bg-slate-900 rounded-xl p-4 shadow-xl border border-slate-800">
-                <h1 className="text-xl font-bold text-center mb-4 text-blue-400 border-b border-slate-800 pb-2">{area.nama}</h1>
-                <div className="bg-slate-200 text-slate-900 rounded-lg px-4 py-2 mb-4 mx-auto w-fit shadow-lg flex items-center gap-2">
-                  <div className="text-xl">✝️</div><div className="font-bold">ALTAR</div>
-                </div>
-                {grid && (
-                  <div className="overflow-x-auto pb-2">
-                    <table className="border-collapse w-fit mx-auto">
-                      <thead>
-                        <tr>
-                          <th className="border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-slate-400"></th>
-                          {grid.kolomList.map(k => (
-                            <th key={k} className="border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-bold min-w-[40px] text-slate-300">{k}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Array.from({ length: grid.maxBaris }, (_, i) => i + 1).map(b => (
-                          <tr key={b}>
-                            <td className="border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-center text-slate-400">{b}</td>
-                            {grid.kolomList.map(k => {
-                              const col = area.columns.find(c => c.baris === b && c.kolom === k)
-                              return (
-                                <td key={`${b}-${k}`} className="border border-slate-700 p-1">
-                                  {col ? (
-                                    <div className={`rounded p-2 flex flex-col items-center justify-center shadow-sm ${getStatusColor(col.status)}`}>
-                                      <span className="text-[10px] font-bold opacity-80 leading-none mb-1">{col.nama_display}</span>
-                                      <span className="text-[10px] font-bold leading-none">{getStatusText(col)}</span>
-                                    </div>
-                                  ) : (
-                                    <div className="bg-slate-950/50 rounded p-2 flex items-center justify-center min-h-[30px]">
-                                      <span className="text-slate-700 text-xs">-</span>
-                                    </div>
-                                  )}
-                                </td>
-                              )
-                            })}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+      {/* MAIN CONTENT */}
+      <main className="flex-1 relative w-full overflow-hidden">
+        
+        {/* MOBILE VIEW (Scrollable List) */}
+        <div className="block md:hidden h-full overflow-y-auto p-4 space-y-6 pb-24">
+          {areas.length === 0 ? (
+            <div className="text-center text-slate-400 text-lg mt-10">Belum ada Area yang diaktifkan.</div>
+          ) : (
+            areas.map((area) => {
+              const grid = generateGrid(area.columns)
+              return (
+                <div key={area.id} className="bg-slate-900 rounded-xl p-4 shadow-xl border border-slate-800">
+                  <h1 className="text-xl font-bold text-center mb-4 text-blue-400 border-b border-slate-800 pb-2">{area.nama}</h1>
+                  <div className="bg-slate-200 text-slate-900 rounded-lg px-4 py-2 mb-4 mx-auto w-fit shadow-lg flex items-center gap-2">
+                    <div className="text-xl">✝️</div><div className="font-bold">ALTAR</div>
                   </div>
-                )}
-              </div>
-            )
-          })
-        )}
-      </div>
+                  {grid && (
+                    <div className="overflow-x-auto pb-2">
+                      <table className="border-collapse w-fit mx-auto">
+                        <thead>
+                          <tr>
+                            <th className="border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-slate-400"></th>
+                            {grid.kolomList.map(k => (<th key={k} className="border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-bold min-w-[40px] text-slate-300">{k}</th>))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Array.from({ length: grid.maxBaris }, (_, i) => i + 1).map(b => (
+                            <tr key={b}>
+                              <td className="border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-center text-slate-400">{b}</td>
+                              {grid.kolomList.map(k => {
+                                const col = area.columns.find(c => c.baris === b && c.kolom === k)
+                                return (
+                                  <td key={`${b}-${k}`} className="border border-slate-700 p-1">
+                                    {col ? (
+                                      <div className={`rounded p-2 flex flex-col items-center justify-center shadow-sm ${getStatusColor(col.status)}`}>
+                                        <span className="text-[10px] font-bold opacity-80 leading-none mb-1">{col.nama_display}</span>
+                                        <span className="text-[10px] font-bold leading-none">{getStatusText(col)}</span>
+                                      </div>
+                                    ) : (
+                                      <div className="bg-slate-950/50 rounded p-2 flex items-center justify-center min-h-[30px]"><span className="text-slate-700 text-xs">-</span></div>
+                                    )}
+                                  </td>
+                                )
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
 
-      {/* ========================================== */}
-      {/* TV / DESKTOP: CAROUSEL FULL-SCREEN          */}
-      {/* 1 ruang = 1 layar penuh, auto-rotate        */}
-      {/* ========================================== */}
-      <div
-        className="hidden md:flex flex-1 relative overflow-hidden"
-        onMouseEnter={() => setIsPaused(true)}
-        onMouseLeave={() => setIsPaused(false)}
-      >
-        {areas.length === 0 ? (
-          <div className="w-full text-center text-slate-400 text-2xl self-center">Belum ada Area yang diaktifkan untuk Event ini.</div>
-        ) : (
-          <div
-            className="absolute inset-0 flex transition-transform duration-700 ease-in-out"
-            style={{ transform: `translateX(-${idx * 100}%)` }}
+        {/* DESKTOP / TV VIEW (FULL SCREEN CAROUSEL) */}
+        <div className="hidden md:flex h-full w-full relative">
+          {/* Track Carousel */}
+          <div 
+            className="flex transition-transform duration-700 ease-in-out h-full w-full"
+            style={{ transform: `translateX(-${safeIndex * 100}%)` }}
           >
             {areas.map((area) => {
               const grid = generateGrid(area.columns)
               return (
-                // m-auto = center saat muat, collapse ke atas saat overflow (bisa di-scroll, tidak terpotong)
-                <div key={area.id} className="w-full shrink-0 h-full flex overflow-auto p-4 md:p-8">
-                  <div className="m-auto bg-slate-900 rounded-2xl p-6 md:p-8 shadow-2xl border border-slate-800 max-w-full">
-                    <h3 className="text-3xl md:text-4xl font-bold text-center mb-4 text-blue-400">{area.nama}</h3>
-                    <div className="bg-slate-200 text-slate-900 rounded-lg px-8 py-2 mb-6 mx-auto w-fit shadow-lg text-center">
-                      <div className="text-2xl">✝️</div>
-                      <div className="font-bold text-lg">ALTAR</div>
+                // w-full h-full flex-shrink-0 = Memaksa 1 Area = 1 Layar Penuh
+                <div key={area.id} className="w-full h-full flex-shrink-0 flex items-center justify-center p-6 overflow-auto">
+                  <div className="bg-slate-900 rounded-2xl p-6 md:p-10 shadow-2xl border border-slate-800 max-w-full">
+                    <h3 className="text-3xl md:text-5xl font-bold text-center mb-6 text-blue-400">{area.nama}</h3>
+                    
+                    <div className="bg-slate-200 text-slate-900 rounded-lg px-8 py-3 mb-8 mx-auto w-fit shadow-lg text-center">
+                      <div className="text-3xl mb-1">✝️</div>
+                      <div className="font-bold text-xl">ALTAR</div>
                     </div>
+
                     {grid && (
                       <div className="overflow-x-auto">
                         <table className="border-collapse w-fit mx-auto">
@@ -287,14 +287,14 @@ export default function PublicDisplay() {
                             <tr>
                               <th className="border-2 border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-400"></th>
                               {grid.kolomList.map(k => (
-                                <th key={k} className="border-2 border-slate-700 bg-slate-800 px-6 py-2 text-lg font-bold min-w-[120px] text-slate-300">{k}</th>
+                                <th key={k} className="border-2 border-slate-700 bg-slate-800 px-6 py-2 text-xl font-bold min-w-[120px] text-slate-300">{k}</th>
                               ))}
                             </tr>
                           </thead>
                           <tbody>
                             {Array.from({ length: grid.maxBaris }, (_, i) => i + 1).map(b => (
                               <tr key={b}>
-                                <td className="border-2 border-slate-700 bg-slate-800 px-4 py-3 text-lg font-bold text-center min-w-[50px] text-slate-400">{b}</td>
+                                <td className="border-2 border-slate-700 bg-slate-800 px-4 py-3 text-xl font-bold text-center min-w-[50px] text-slate-400">{b}</td>
                                 {grid.kolomList.map(k => {
                                   const col = area.columns.find(c => c.baris === b && c.kolom === k)
                                   return (
@@ -324,51 +324,46 @@ export default function PublicDisplay() {
               )
             })}
           </div>
-        )}
 
-        {/* Indikator posisi slide (pojok kiri bawah area TV) */}
-        {areas.length > 0 && (
-          <div className="absolute bottom-4 left-4 z-10 bg-slate-900/80 backdrop-blur px-3 py-1 rounded-full text-xs md:text-sm text-slate-300 border border-slate-700">
-            {idx + 1} / {areas.length}
+          {/* Slide Counter Overlay (Pojok Kanan Atas Area TV) */}
+          <div className="absolute top-4 right-4 z-10 bg-black/60 backdrop-blur px-4 py-2 rounded-lg text-sm md:text-base text-slate-200 border border-slate-700 font-mono">
+            {safeIndex + 1} / {areas.length}
           </div>
-        )}
-      </div>
-
-      {/* FOOTER: legenda + indikator jumlah area (dipindah dari badge) + dots */}
-      <footer className="bg-slate-900 p-3 md:p-4 z-20 border-t border-slate-800 flex flex-col gap-2">
-        <div className="flex justify-center items-center gap-4 md:gap-8 text-sm md:text-lg font-semibold text-slate-300 flex-wrap">
-          <div className="flex items-center gap-2"><div className="w-5 h-5 md:w-7 md:h-7 rounded bg-emerald-600"></div>Tersedia</div>
-          <div className="flex items-center gap-2"><div className="w-5 h-5 md:w-7 md:h-7 rounded bg-yellow-500"></div>Hampir Penuh</div>
-          <div className="flex items-center gap-2"><div className="w-5 h-5 md:w-7 md:h-7 rounded bg-red-600"></div>Penuh</div>
         </div>
-        <div className="flex justify-center items-center gap-3 md:gap-6 text-xs md:text-sm text-slate-400 flex-wrap">
-          {/* ✅ Indikator jumlah ruang (dulu badge, sekarang di footer) */}
-          <span className="flex items-center gap-2 text-emerald-400 font-mono">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            Area Aktif: {areas.length} Ruang
-          </span>
-          {/* Nama ruang yang sedang tampil */}
-          {areas.length > 0 && (
-            <span className="text-blue-300">▶ Sedang tampil: {areas[idx]?.nama}</span>
-          )}
-          {/* Dot navigasi */}
-          {areas.length > 0 && (
-            <div className="hidden md:flex items-center gap-1">
-              {areas.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setCurrent(i)}
-                  className={`h-2 rounded-full transition-all ${i === idx ? 'w-6 bg-blue-400' : 'w-2 bg-slate-700 hover:bg-slate-500'}`}
-                  aria-label={`Slide ${i + 1}`}
-                />
-              ))}
-            </div>
-          )}
-          <span className="hidden md:flex items-center gap-2 text-slate-600">
-            Tekan <kbd className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 font-mono">H</kbd> hide/show header
-          </span>
+      </main>
+
+      {/* FOOTER (Indikator Lengkap) */}
+      <footer className="bg-slate-900 border-t border-slate-800 p-3 md:p-4 z-20">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-3 md:gap-6">
+          
+          {/* Legenda Warna */}
+          <div className="flex flex-wrap justify-center gap-4 md:gap-6 text-xs md:text-sm font-semibold text-slate-300">
+            <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-emerald-600"></div>Tersedia</div>
+            <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-yellow-500"></div>Hampir Penuh</div>
+            <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-red-600"></div>Penuh</div>
+          </div>
+
+          {/* Indikator Status & Nama Area */}
+          <div className="flex flex-wrap justify-center items-center gap-4 md:gap-8 text-xs md:text-sm">
+            <span className="flex items-center gap-2 text-emerald-400 font-mono">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Area Aktif: {areas.length} Ruang
+            </span>
+            
+            {areas.length > 0 && (
+              <span className="text-blue-300 font-medium flex items-center gap-2">
+                ▶ Sedang tampil: {areas[safeIndex]?.nama}
+              </span>
+            )}
+
+            <span className="hidden md:flex items-center gap-2 text-slate-600">
+              Tekan <kbd className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 font-mono">H</kbd> hide/show header
+            </span>
+          </div>
+
         </div>
       </footer>
+
     </div>
   )
 }
