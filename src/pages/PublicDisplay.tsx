@@ -255,77 +255,219 @@ export default function PublicDisplay() {
         )}
       </div>
 
+      
       {/* ========================================== */}
-      {/* TV / DESKTOP VIEW (Marquee Animation)      */}
+      {/* TV / DESKTOP VIEW - SEAMLESS MARQUEE       */}
       {/* ========================================== */}
       <div className="hidden md:flex flex-1 items-center relative overflow-hidden py-10">
+
         {areas.length === 0 ? (
-          <div className="w-full text-center text-slate-400 text-2xl">Belum ada Area yang diaktifkan untuk Event ini.</div>
+          <div className="w-full text-center text-slate-400 text-2xl">
+            Belum ada Area yang diaktifkan untuk Event ini.
+          </div>
         ) : (
           <div className="scroll-container w-full overflow-hidden">
-            {/* ✅ DIPERBAIKI: Duplikasi 4x dan translate -25% agar mulus di layar lebar (4K/Ultrawide) */}
-            <div className="scroll-content flex gap-8 animate-marquee">
-              {[...areas, ...areas, ...areas, ...areas].map((area, index) => {
-                const grid = generateGrid(area.columns)
-                return (
-                  <div key={`${area.id}-${index}`} className="bg-slate-900 rounded-2xl p-6 min-w-[600px] shadow-xl border border-slate-800 flex-shrink-0">
-                    <h3 className="text-3xl font-bold text-center mb-6 text-blue-400">{area.nama}</h3>
-                    <div className="bg-slate-200 text-slate-900 rounded-lg px-8 py-3 mb-6 mx-auto w-fit shadow-lg">
-                      <div className="text-center">
-                        <div className="text-2xl mb-1">✝️</div>
-                        <div className="font-bold text-lg">ALTAR</div>
+
+            <div
+              className="scroll-content flex w-max animate-marquee"
+              style={{
+                animationDuration: `${Math.max(40, areas.length * 5)}s`
+              }}
+            >
+
+              {/* GROUP PERTAMA */}
+              <div className="flex items-stretch gap-8 pr-8">
+                {areas.map((area) => {
+                  const grid = generateGrid(area.columns)
+
+                  return (
+                    <div
+                      key={`first-${area.id}`}
+                      className="bg-slate-900 rounded-2xl p-6 w-[600px] flex-shrink-0 shadow-xl border border-slate-800"
+                    >
+                      <h3 className="text-3xl font-bold text-center mb-6 text-blue-400">
+                        {area.nama}
+                      </h3>
+
+                      <div className="bg-slate-200 text-slate-900 rounded-lg px-8 py-3 mb-6 mx-auto w-fit shadow-lg">
+                        <div className="text-center">
+                          <div className="text-2xl mb-1">✝️</div>
+                          <div className="font-bold text-lg">ALTAR</div>
+                        </div>
                       </div>
-                    </div>
-                    {grid && (
-                      <div className="overflow-x-auto">
-                        <table className="border-collapse w-fit mx-auto">
-                          <thead>
-                            <tr>
-                              <th className="border-2 border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-400"></th>
-                              {grid.kolomList.map(kolom => (
-                                <th key={kolom} className="border-2 border-slate-700 bg-slate-800 px-6 py-2 text-lg font-bold min-w-[120px] text-slate-300">
-                                  {kolom}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {Array.from({ length: grid.maxBaris }, (_, i) => i + 1).map(baris => (
-                              <tr key={baris}>
-                                <td className="border-2 border-slate-700 bg-slate-800 px-4 py-3 text-lg font-bold text-center min-w-[50px] text-slate-400">
-                                  {baris}
-                                </td>
-                                {grid.kolomList.map(kolom => {
-                                  const col = area.columns.find(c => c.baris === baris && c.kolom === kolom)
-                                  return (
-                                    <td key={`${baris}-${kolom}`} className="border-2 border-slate-700 p-2">
-                                      {col ? (
-                                        <div className={`rounded-lg p-4 flex flex-col items-center justify-center shadow-md transition-all ${getStatusColor(col.status)}`}>
-                                          <span className="text-xs font-medium opacity-80 mb-1">KOLOM</span>
-                                          <span className="text-2xl font-black mb-1">{col.nama_display}</span>
-                                          <span className="text-sm font-bold tracking-wider">{getStatusText(col)}</span>
-                                        </div>
-                                      ) : (
-                                        <div className="bg-slate-950/50 rounded-lg p-4 flex items-center justify-center min-h-[100px]">
-                                          <span className="text-slate-700 text-2xl">-</span>
-                                        </div>
-                                      )}
-                                    </td>
-                                  )
-                                })}
+
+                      {grid && (
+                        <div className="overflow-x-auto">
+                          <table className="border-collapse w-fit mx-auto">
+                            <thead>
+                              <tr>
+                                <th className="border-2 border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-400"></th>
+
+                                {grid.kolomList.map(kolom => (
+                                  <th
+                                    key={kolom}
+                                    className="border-2 border-slate-700 bg-slate-800 px-6 py-2 text-lg font-bold min-w-[120px] text-slate-300"
+                                  >
+                                    {kolom}
+                                  </th>
+                                ))}
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+
+                            <tbody>
+                              {Array.from(
+                                { length: grid.maxBaris },
+                                (_, i) => i + 1
+                              ).map(baris => (
+                                <tr key={baris}>
+                                  <td className="border-2 border-slate-700 bg-slate-800 px-4 py-3 text-lg font-bold text-center min-w-[50px] text-slate-400">
+                                    {baris}
+                                  </td>
+
+                                  {grid.kolomList.map(kolom => {
+                                    const col = area.columns.find(
+                                      c => c.baris === baris && c.kolom === kolom
+                                    )
+
+                                    return (
+                                      <td
+                                        key={`${baris}-${kolom}`}
+                                        className="border-2 border-slate-700 p-2"
+                                      >
+                                        {col ? (
+                                          <div className={`rounded-lg p-4 flex flex-col items-center justify-center shadow-md transition-all ${getStatusColor(col.status)}`}>
+                                            <span className="text-xs font-medium opacity-80 mb-1">
+                                              KOLOM
+                                            </span>
+
+                                            <span className="text-2xl font-black mb-1">
+                                              {col.nama_display}
+                                            </span>
+
+                                            <span className="text-sm font-bold tracking-wider">
+                                              {getStatusText(col)}
+                                            </span>
+                                          </div>
+                                        ) : (
+                                          <div className="bg-slate-950/50 rounded-lg p-4 flex items-center justify-center min-h-[100px]">
+                                            <span className="text-slate-700 text-2xl">
+                                              -
+                                            </span>
+                                          </div>
+                                        )}
+                                      </td>
+                                    )
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* GROUP KEDUA - DUPLIKASI UNTUK LOOP */}
+              <div className="flex items-stretch gap-8 pr-8" aria-hidden="true">
+                {areas.map((area) => {
+                  const grid = generateGrid(area.columns)
+
+                  return (
+                    <div
+                      key={`second-${area.id}`}
+                      className="bg-slate-900 rounded-2xl p-6 w-[600px] flex-shrink-0 shadow-xl border border-slate-800"
+                    >
+                      <h3 className="text-3xl font-bold text-center mb-6 text-blue-400">
+                        {area.nama}
+                      </h3>
+
+                      <div className="bg-slate-200 text-slate-900 rounded-lg px-8 py-3 mb-6 mx-auto w-fit shadow-lg">
+                        <div className="text-center">
+                          <div className="text-2xl mb-1">✝️</div>
+                          <div className="font-bold text-lg">ALTAR</div>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                )
-              })}
+
+                      {grid && (
+                        <div className="overflow-x-auto">
+                          <table className="border-collapse w-fit mx-auto">
+                            <thead>
+                              <tr>
+                                <th className="border-2 border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-400"></th>
+
+                                {grid.kolomList.map(kolom => (
+                                  <th
+                                    key={kolom}
+                                    className="border-2 border-slate-700 bg-slate-800 px-6 py-2 text-lg font-bold min-w-[120px] text-slate-300"
+                                  >
+                                    {kolom}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+
+                            <tbody>
+                              {Array.from(
+                                { length: grid.maxBaris },
+                                (_, i) => i + 1
+                              ).map(baris => (
+                                <tr key={baris}>
+                                  <td className="border-2 border-slate-700 bg-slate-800 px-4 py-3 text-lg font-bold text-center min-w-[50px] text-slate-400">
+                                    {baris}
+                                  </td>
+
+                                  {grid.kolomList.map(kolom => {
+                                    const col = area.columns.find(
+                                      c => c.baris === baris && c.kolom === kolom
+                                    )
+
+                                    return (
+                                      <td
+                                        key={`${baris}-${kolom}`}
+                                        className="border-2 border-slate-700 p-2"
+                                      >
+                                        {col ? (
+                                          <div className={`rounded-lg p-4 flex flex-col items-center justify-center shadow-md transition-all ${getStatusColor(col.status)}`}>
+                                            <span className="text-xs font-medium opacity-80 mb-1">
+                                              KOLOM
+                                            </span>
+
+                                            <span className="text-2xl font-black mb-1">
+                                              {col.nama_display}
+                                            </span>
+
+                                            <span className="text-sm font-bold tracking-wider">
+                                              {getStatusText(col)}
+                                            </span>
+                                          </div>
+                                        ) : (
+                                          <div className="bg-slate-950/50 rounded-lg p-4 flex items-center justify-center min-h-[100px]">
+                                            <span className="text-slate-700 text-2xl">
+                                              -
+                                            </span>
+                                          </div>
+                                        )}
+                                      </td>
+                                    )
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+
             </div>
           </div>
         )}
       </div>
+
 
       {/* FOOTER LEGEND (Responsive & Darkmode Friendly) */}
       <footer className="bg-slate-900 p-3 md:p-4 flex justify-center gap-4 md:gap-8 text-sm md:text-xl font-semibold z-20 border-t border-slate-800 flex-wrap text-slate-300">
