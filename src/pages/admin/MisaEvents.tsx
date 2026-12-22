@@ -32,6 +32,9 @@ export default function MisaEvents() {
     nama: '', tanggal: '', waktu: '', jenis: 'Natal', lokasi: '', threshold: 20, status: 'draft'
   })
 
+  // ✅ STATE BARU: Cek apakah sudah ada event aktif
+  const [hasActiveEvent, setHasActiveEvent] = useState(false)
+
   useEffect(() => {
     if (profile?.tenant_id) {
       fetchEvents()
@@ -49,7 +52,11 @@ export default function MisaEvents() {
       .order('tanggal', { ascending: false })
 
     if (error) console.error('Error fetching:', error)
-    else setEvents(data || [])
+    else {
+      setEvents(data || [])
+      // ✅ Cek apakah sudah ada event active
+      setHasActiveEvent((data || []).some(e => e.status === 'active'))
+    }
     setLoading(false)
   }
 
@@ -57,11 +64,16 @@ export default function MisaEvents() {
     e.preventDefault()
     if (!profile?.tenant_id) return alert("Error: Tenant ID tidak ditemukan!")
 
+    // ✅ ANTI-SPASI: trim semua input teks
     const payload = {
       ...formData,
+      nama: formData.nama.trim(),
+      lokasi: formData.lokasi.trim(),
       tenant_id: profile.tenant_id,
       status: formData.status || 'draft'
     }
+
+    if (!payload.nama) return alert('Nama event tidak boleh kosong!')
 
     let error = null
     if (editingId) {
@@ -82,11 +94,40 @@ export default function MisaEvents() {
     }
   }
 
+  // ✅ FUNGSI DIPERBAIKI: Auto-deactivate event lain saat mengaktifkan event baru
   async function updateEventStatus(eventId: string, newStatus: string) {
-    const { error } = await supabase.from('misa_events').update({ status: newStatus }).eq('id', eventId)
-    if (error) {
-      alert('Gagal update status: ' + error.message)
-    } else {
+    if (!profile?.tenant_id) return
+
+    try {
+      if (newStatus === 'active') {
+        // Step 1: Set semua event lain milik tenant ini jadi 'completed'
+        const { error: deactivateError } = await supabase
+          .from('misa_events')
+          .update({ status: 'completed' })
+          .eq('tenant_id', profile.tenant_id)
+          .neq('id', eventId)
+          .eq('status', 'active') // Hanya yang sedang active
+        
+        if (deactivateError) throw deactivateError
+      }
+
+      // Step 2: Set event yang dipilih ke status baru
+      const { error: updateError } = await supabase
+        .from('misa_events')
+        .update({ status: newStatus })
+        .eq('id', eventId)
+      
+      if (updateError) throw updateError
+
+      // Refresh data
+      fetchEvents()
+    } catch (err: any) {
+      // Jika error dari partial unique index (fallback safety)
+      if (err.code === '23505') {
+        alert('⚠️ Sudah ada event lain yang aktif. Silakan refresh dan coba lagi.')
+      } else {
+        alert('Gagal update status: ' + err.message)
+      }
       fetchEvents()
     }
   }
@@ -154,6 +195,14 @@ export default function MisaEvents() {
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
             <div className="bg-white rounded-xl p-6 w-full max-w-lg shadow-xl max-h-[90vh] overflow-y-auto">
               <h2 className="text-xl font-bold mb-4">{editingId ? 'Edit Event' : 'Tambah Event Baru'}</h2>
+              
+              {/* ✅ WARNING: Jika sudah ada event aktif */}
+              {!editingId && hasActiveEvent && (
+                <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-3 text-sm text-yellow-800 mb-4">
+                  ⚠️ Sudah ada event yang <b>aktif</b>. Event baru akan berstatus <b>Draft</b> secara default.
+                </div>
+              )}
+
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Nama Event</label>
@@ -230,28 +279,28 @@ export default function MisaEvents() {
                           {event.status ? event.status.toUpperCase() : 'DRAFT'}
                         </span>
                       </td>
-						<td className="px-6 py-4 whitespace-nowrap text-right text-sm space-x-2">
-						  <button 
-							onClick={() => {
-							  navigator.clipboard.writeText(`${window.location.origin}/display/${event.id}`)
-							  alert('Link Display TV disalin!')
-							}} 
-							className="text-indigo-600 hover:text-indigo-900 font-medium mr-2" 
-							title="Copy Link Display TV"
-						  >
-							📺 Link
-						  </button>
-						  <button onClick={() => openQrModal(event.id)} className="text-purple-600 hover:text-purple-900 font-medium" title="QR Code Layar TV">📱 QR</button>
-						  <select 
-							value={event.status || 'draft'} 
-							onChange={(e) => updateEventStatus(event.id, e.target.value)}
-							className="border border-gray-300 rounded px-2 py-1 text-xs bg-white ml-2"
-						  >
-							<option value="draft">Draft</option>
-							<option value="active">Aktif</option>
-							<option value="completed">Selesai</option>
-						  </select>
-						</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm space-x-2">
+                        <button 
+                          onClick={() => {
+                            navigator.clipboard.writeText(`${window.location.origin}/display/${event.id}`)
+                            alert('Link Display TV disalin!')
+                          }} 
+                          className="text-indigo-600 hover:text-indigo-900 font-medium mr-2" 
+                          title="Copy Link Display TV"
+                        >
+                          📺 Link
+                        </button>
+                        <button onClick={() => openQrModal(event.id)} className="text-purple-600 hover:text-purple-900 font-medium" title="QR Code Layar TV">📱 QR</button>
+                        <select 
+                          value={event.status || 'draft'} 
+                          onChange={(e) => updateEventStatus(event.id, e.target.value)}
+                          className="border border-gray-300 rounded px-2 py-1 text-xs bg-white ml-2"
+                        >
+                          <option value="draft">Draft</option>
+                          <option value="active">Aktif</option>
+                          <option value="completed">Selesai</option>
+                        </select>
+                      </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-3">
                         <button onClick={() => navigate(`/admin/events/${event.id}/setup`)} className="text-green-600 hover:text-green-900 font-semibold">Kelola Kursi</button>
                         <button onClick={() => startEdit(event)} className="text-blue-600 hover:text-blue-900">Edit</button>
@@ -336,9 +385,7 @@ export default function MisaEvents() {
           )}
         </div>
 
-        {/* ========================================== */}
-        {/* QR CODE MODAL (DENGAN DETAIL EVENT)        */}
-        {/* ========================================== */}
+        {/* QR CODE MODAL */}
         {showQrModal && (() => {
           const currentEvent = events.find(e => e.id === qrEventId)
           return (
@@ -346,7 +393,6 @@ export default function MisaEvents() {
               <div className="bg-white rounded-xl p-6 md:p-8 text-center shadow-2xl max-w-sm w-full border-t-4 border-purple-600">
                 <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-3">QR Code Layar TV</h3>
                 
-                {/* Detail Event agar tidak salah tempel/print */}
                 <div className="bg-purple-50 rounded-lg p-4 mb-5 border border-purple-100">
                   <h2 className="text-xl font-black text-purple-900 leading-tight mb-2">
                     {currentEvent?.nama || 'Event Tidak Ditemukan'}

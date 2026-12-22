@@ -34,6 +34,9 @@ export default function TatibHome() {
   }, [profile])
 
   async function fetchAssignments() {
+    const userId = profile?.id
+    if (!userId) return
+
     const { data, error } = await supabase
       .from('tatib_assignments')
       .select(`
@@ -41,7 +44,7 @@ export default function TatibHome() {
         misa_events (nama, tanggal, status),
         seating_areas (nama)
       `)
-      .eq('user_id', profile.id)
+      .eq('user_id', userId)  // ✅ TypeScript happy, tidak ada warning
       .order('event_id', { ascending: true })
 
     if (error) {
