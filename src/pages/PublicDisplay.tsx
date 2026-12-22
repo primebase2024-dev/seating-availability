@@ -76,6 +76,7 @@ export default function PublicDisplay() {
       setLoading(prev => areas.length === 0 ? true : prev)
       setError(null)
       
+      // Ambil data Event
       const { data: eventData, error: eventError } = await supabase
         .from('misa_events')
         .select('nama, tanggal, waktu')
@@ -89,10 +90,10 @@ export default function PublicDisplay() {
         setEventTime(eventData.waktu)
       }
 
-      // Ambil data area beserta 'urutan' untuk sorting
+      // ✅ LANGKAH 1: Ambil daftar area_id yang aktif untuk event ini
       const { data: activeConfig, error: configError } = await supabase
         .from('event_area_config')
-        .select('area_id, seating_areas (id, nama, urutan)')
+        .select('area_id')
         .eq('event_id', eventId)
         .eq('is_active', true)
 
@@ -107,6 +108,24 @@ export default function PublicDisplay() {
 
       const activeAreaIds = activeConfig.map(c => c.area_id)
 
+      // ✅ LANGKAH 2: Query LANGSUNG ke tabel seating_areas (Lebih stabil, menghindari bug join)
+      const { data: areaDetails, error: areaError } = await supabase
+        .from('seating_areas')
+        .select('id, nama, urutan')
+        .in('id', activeAreaIds)
+
+      if (areaError) throw areaError
+
+      // Buat Map untuk lookup cepat berdasarkan ID
+      const areaMap = new Map<string, { nama: string; urutan: number }>()
+      areaDetails?.forEach(area => {
+        areaMap.set(area.id, { 
+          nama: area.nama || 'Area Tanpa Nama', 
+          urutan: area.urutan ?? 999 
+        })
+      })
+
+      // ✅ LANGKAH 3: Ambil data kolom kursi
       const { data: colsData, error: colsError } = await supabase
         .from('seating_columns')
         .select(`id, area_id, kode, nama_display, baris, kolom, visible_in_display, is_available, seating_status (status, jumlah_tersedia)`)
@@ -122,23 +141,28 @@ export default function PublicDisplay() {
         const grouped: Record<string, AreaData> = {}
         
         colsData.forEach((col: any) => {
-          const areaConfig = activeConfig.find(c => c.area_id === col.area_id)
-          
-          // ✅ PERBAIKAN: Akses [0] karena seating_areas bertipe Array di TypeScript
-          const areaName = areaConfig?.seating_areas?.[0]?.nama || 'Area Lain'
-          const areaUrutan = areaConfig?.seating_areas?.[0]?.urutan ?? 999
-          
+          // ✅ Ambil nama & urutan dari Map yang sudah kita buat
+          const areaInfo = areaMap.get(col.area_id) || { nama: 'Area Lain', urutan: 999 }
           const areaId = col.area_id
           const status = col.seating_status?.[0] || { status: 'available', jumlah_tersedia: -1 }
 
           if (!grouped[areaId]) {
-            grouped[areaId] = { id: areaId, nama: areaName, urutan: areaUrutan, columns: [] }
+            grouped[areaId] = { 
+              id: areaId, 
+              nama: areaInfo.nama, 
+              urutan: areaInfo.urutan, 
+              columns: [] 
+            }
           }
 
           grouped[areaId].columns.push({
-            id: col.id, kode: col.kode, nama_display: col.nama_display || col.kode,
-            baris: col.baris || 1, kolom: col.kolom || col.kode,
-            status: status.status, jumlah_tersedia: status.jumlah_tersedia
+            id: col.id, 
+            kode: col.kode, 
+            nama_display: col.nama_display || col.kode,
+            baris: col.baris || 1, 
+            kolom: col.kolom || col.kode,
+            status: status.status, 
+            jumlah_tersedia: status.jumlah_tersedia
           })
         })
 
@@ -273,7 +297,6 @@ export default function PublicDisplay() {
             {areas.map((area) => {
               const grid = generateGrid(area.columns)
               return (
-                // w-full h-full flex-shrink-0 = Memaksa 1 Area = 1 Layar Penuh
                 <div key={area.id} className="w-full h-full flex-shrink-0 flex items-center justify-center p-6 overflow-auto">
                   <div className="bg-slate-900 rounded-2xl p-6 md:p-10 shadow-2xl border border-slate-800 max-w-full">
                     <h3 className="text-3xl md:text-5xl font-bold text-center mb-6 text-blue-400">{area.nama}</h3>
