@@ -123,8 +123,11 @@ export default function PublicDisplay() {
         
         colsData.forEach((col: any) => {
           const areaConfig = activeConfig.find(c => c.area_id === col.area_id)
+          
+          // ✅ PERBAIKAN: Akses [0] karena seating_areas bertipe Array di TypeScript
           const areaName = areaConfig?.seating_areas?.[0]?.nama || 'Area Lain'
           const areaUrutan = areaConfig?.seating_areas?.[0]?.urutan ?? 999
+          
           const areaId = col.area_id
           const status = col.seating_status?.[0] || { status: 'available', jumlah_tersedia: -1 }
 
