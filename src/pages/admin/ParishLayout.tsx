@@ -20,13 +20,6 @@ interface Area {
   columns: ColumnData[]
 }
 
-interface MisaEvent {
-  id: string
-  nama: string
-  tanggal: string
-  waktu: string
-}
-
 function getLetterFromIndex(index: number) {
   return String.fromCharCode(65 + index)
 }
@@ -54,32 +47,16 @@ export default function ParishLayout() {
   const [targetAreaId, setTargetAreaId] = useState<string | null>(null)
   const [gridConfig, setGridConfig] = useState({ rows: 6, cols: 5 })
 
-  // ✅ STATE BARU: Reset Status per Event
-  const [showResetModal, setShowResetModal] = useState(false)
-  const [events, setEvents] = useState<MisaEvent[]>([])
-  const [selectedEventId, setSelectedEventId] = useState('')
-  const [resetLoading, setResetLoading] = useState(false)
-
   useEffect(() => {
     if (profile?.tenant_id) {
       fetchData()
-      fetchEvents()
     }
   }, [profile])
-
-  async function fetchEvents() {
-    if (!profile?.tenant_id) return
-    const { data, error } = await supabase
-      .from('misa_events')
-      .select('id, nama, tanggal, waktu')
-      .eq('tenant_id', profile.tenant_id)
-      .order('tanggal', { ascending: true })
-    if (!error && data) setEvents(data)
-  }
 
   async function fetchData() {
     if (!profile?.tenant_id) return
     setLoading(true)
+
     const { data: areasData, error } = await supabase
       .from('seating_areas')
       .select(`id, nama, urutan, seating_columns (id, kode, nama_display, kapasitas, baris, kolom, visible_in_display, is_available)`)
@@ -109,6 +86,7 @@ export default function ParishLayout() {
   async function handleSaveArea(e: React.FormEvent) {
     e.preventDefault()
     if (!profile?.tenant_id) return
+
     // ✅ ANTI-SPASI: trim sebelum simpan
     const namaBersih = areaForm.nama.trim()
     if (!namaBersih) return
@@ -135,62 +113,10 @@ export default function ParishLayout() {
   async function handleDeleteArea(areaId: string) {
     if (!confirm('Hapus area ini beserta semua kolomnya?')) return
     const { error } = await supabase.from('seating_areas').delete().eq('id', areaId)
-    if (error) alert('Gagal: ' + error.message)
-    else fetchData()
-  }
-
-  // ✅ FUNGSI BARU: RESET STATUS (UPDATE, bukan DELETE) per Event
-  async function handleResetStatus() {
-    if (!selectedEventId) { alert('⚠️ Pilih event misa terlebih dahulu.'); return }
-    const targetEvent = events.find(ev => ev.id === selectedEventId)
-    if (!confirm(`Reset SEMUA kolom menjadi GREEN (Tersedia) untuk event:\n"${targetEvent?.nama}"?\n\nData tidak akan dihapus, hanya status & jumlah tersedia di-set ulang ke kapasitas.`)) return
-
-    setResetLoading(true)
-    try {
-      // Kumpulkan semua kolom + kapasitas dari state (sudah tenant-scoped)
-      const allColumns = areas.flatMap(a => a.columns.map(c => ({ id: c.id, kapasitas: c.kapasitas })))
-      if (allColumns.length === 0) { alert('Tidak ada kolom untuk di-reset.'); return }
-
-      // Cek kolom mana yang sudah punya baris status untuk event ini
-      const { data: existing, error: e1 } = await supabase
-        .from('seating_status')
-        .select('column_id')
-        .eq('misa_event_id', selectedEventId)
-      if (e1) throw e1
-      const existingSet = new Set((existing || []).map((r: any) => r.column_id))
-
-      const userId = (profile as any)?.user_id ?? null
-      const now = new Date().toISOString()
-
-      // Bangun operasi: UPDATE yang sudah ada, INSERT yang belum ada
-      const ops = allColumns.map(col => {
-        const payload = {
-          column_id: col.id,
-          misa_event_id: selectedEventId,
-          jumlah_tersedia: col.kapasitas ?? 0,   // kembali ke kapasitas awal
-          is_green: true,
-          status: 'available',
-          updated_by: userId,
-          updated_at: now
-        }
-        if (existingSet.has(col.id)) {
-          return supabase.from('seating_status').update(payload).eq('column_id', col.id).eq('misa_event_id', selectedEventId)
-        } else {
-          return supabase.from('seating_status').insert([payload])
-        }
-      })
-
-      const results = await Promise.all(ops)
-      const failed = results.filter(r => r.error)
-      if (failed.length > 0) throw failed[0].error
-
-      alert(`✅ Reset selesai.\n${allColumns.length} kolom diset GREEN untuk event "${targetEvent?.nama}".`)
-      setShowResetModal(false)
-      setSelectedEventId('')
-    } catch (err: any) {
-      alert('❌ Gagal reset: ' + err.message)
-    } finally {
-      setResetLoading(false)
+    if (error) {
+      alert('Gagal: ' + error.message)
+    } else {
+      fetchData()
     }
   }
 
@@ -198,6 +124,7 @@ export default function ParishLayout() {
   async function handleSaveColumn(e: React.FormEvent) {
     e.preventDefault()
     if (!selectedAreaId) return
+
     // ✅ ANTI-SPASI
     const kolomUpper = columnForm.kolom.trim().toUpperCase()
     const kodeUpper = columnForm.kode.trim().toUpperCase()
@@ -208,6 +135,7 @@ export default function ParishLayout() {
       if (editingColumnId && col.id === editingColumnId) return false
       return col.baris === columnForm.baris && col.kolom.toUpperCase() === kolomUpper
     })
+
     if (isDuplicate) {
       alert(`⚠️ Gagal! Kolom "${kolomUpper}" di Baris "${columnForm.baris}" sudah ada.`)
       return
@@ -233,8 +161,9 @@ export default function ParishLayout() {
       error = res.error
     }
 
-    if (error) alert('Gagal: ' + error.message)
-    else {
+    if (error) {
+      alert('Gagal: ' + error.message)
+    } else {
       setShowColumnForm(false)
       setEditingColumnId(null)
       setSelectedAreaId(null)
@@ -246,14 +175,18 @@ export default function ParishLayout() {
   async function handleDeleteColumn(columnId: string) {
     if (!confirm('Hapus kolom ini?')) return
     const { error } = await supabase.from('seating_columns').delete().eq('id', columnId)
-    if (error) alert('Gagal: ' + error.message)
-    else fetchData()
+    if (error) {
+      alert('Gagal: ' + error.message)
+    } else {
+      fetchData()
+    }
   }
 
-  // ===== GENERATE GRID =====
+  // ===== GENERATE GRID OTOMATIS =====
   async function handleGenerateGrid(e: React.FormEvent) {
     e.preventDefault()
     if (!targetAreaId) return
+
     const columnsToInsert = []
     for (let r = 1; r <= gridConfig.rows; r++) {
       for (let c = 0; c < gridConfig.cols; c++) {
@@ -270,9 +203,15 @@ export default function ParishLayout() {
         })
       }
     }
+
     const { error } = await supabase.from('seating_columns').insert(columnsToInsert)
-    if (error) alert('Gagal generate grid: ' + error.message)
-    else { setShowGridModal(false); setTargetAreaId(null); fetchData() }
+    if (error) {
+      alert('Gagal generate grid: ' + error.message)
+    } else {
+      setShowGridModal(false)
+      setTargetAreaId(null)
+      fetchData()
+    }
   }
 
   function generateGrid(columns: ColumnData[]) {
@@ -288,52 +227,16 @@ export default function ParishLayout() {
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto">
-        <div className="flex justify-between items-center mb-6 flex-wrap gap-3">
+        <div className="flex justify-between items-center mb-6">
           <div>
             <h1 className="text-2xl font-bold text-gray-800">Denah Gereja (Aset Paroki)</h1>
             <p className="text-sm text-gray-500">Atur Area dan Kolom tempat duduk fisik di gereja Anda.</p>
           </div>
-          <div className="flex gap-2">
-            {/* ✅ TOMBOL RESET STATUS */}
-            <button onClick={() => { setShowResetModal(true); fetchEvents() }}
-              className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 font-medium">
-              🔄 Reset Status Event
-            </button>
-            <button onClick={() => { setShowAreaForm(true); setEditingAreaId(null); setAreaForm({ nama: '' }) }}
-              className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium">
-              + Tambah Area
-            </button>
-          </div>
+          <button onClick={() => { setShowAreaForm(true); setEditingAreaId(null); setAreaForm({ nama: '' }) }}
+            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-medium">
+            + Tambah Area
+          </button>
         </div>
-
-        {/* MODAL RESET STATUS */}
-        {showResetModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-xl">
-              <h2 className="text-xl font-bold mb-2">🔄 Reset Status ke Green</h2>
-              <p className="text-sm text-gray-500 mb-4">
-                Semua kolom pada event terpilih akan diset ulang menjadi <b className="text-green-600">Tersedia (Green)</b> dengan jumlah tersedia = kapasitas awal. Data lama <b>tidak dihapus</b>, hanya di-update.
-              </p>
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Pilih Event Misa</label>
-                <select value={selectedEventId} onChange={e => setSelectedEventId(e.target.value)}
-                  className="mt-1 block w-full border border-gray-300 rounded-md p-2">
-                  <option value="">— Pilih event —</option>
-                  {events.map(ev => (
-                    <option key={ev.id} value={ev.id}>{ev.nama} ({ev.tanggal})</option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex justify-end space-x-2 pt-2">
-                <button type="button" onClick={() => setShowResetModal(false)} className="px-4 py-2 bg-gray-200 rounded-lg">Batal</button>
-                <button onClick={handleResetStatus} disabled={resetLoading || !selectedEventId}
-                  className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-50">
-                  {resetLoading ? 'Memproses...' : 'Konfirmasi Reset'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* FORM AREA */}
         {showAreaForm && (
@@ -355,7 +258,7 @@ export default function ParishLayout() {
           </div>
         )}
 
-        {/* MODAL GENERATE GRID */}
+        {/* MODAL GENERATE GRID OTOMATIS */}
         {showGridModal && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
             <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-xl">
