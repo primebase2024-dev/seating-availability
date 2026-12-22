@@ -87,8 +87,8 @@ export default function PublicDisplay() {
 
       const activeAreaIds = activeConfig.map(c => c.area_id)
       
-      // ✅ DEBUG: Cek berapa area yang sebenarnya aktif di database
-      console.log('Total Area Aktif di Config:', activeConfig.length)
+      // ✅ DEBUG CONSOLE: Pesan besar di console browser
+      console.log('%c🔍 DEBUG: Total Area Aktif di Config = ' + activeConfig.length, 'color: yellow; font-weight: bold; font-size: 14px; background: #333; padding: 4px;');
 
       const { data: colsData, error: colsError } = await supabase
         .from('seating_columns')
@@ -128,8 +128,8 @@ export default function PublicDisplay() {
         const finalAreas = Object.values(grouped)
         setAreas(finalAreas)
         
-        // ✅ DEBUG: Cek berapa area yang berhasil dirender (punya data kolom)
-        console.log('Total Area yang Dirender (Punya Data Kolom):', finalAreas.length)
+        // ✅ DEBUG CONSOLE: Pesan besar kedua
+        console.log('%c🔍 DEBUG: Total Area yang punya data kolom (Dirender) = ' + finalAreas.length, 'color: cyan; font-weight: bold; font-size: 14px; background: #333; padding: 4px;');
         
         setLastUpdate(new Date())
       }
@@ -173,21 +173,22 @@ export default function PublicDisplay() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col relative">
       
+      {/* ✅ DEBUG BADGE: SELALU TERLIHAT di pojok kanan atas, tidak terpengaruh tombol 'h' */}
+      <div className="fixed top-4 right-4 z-50 bg-slate-900/90 backdrop-blur text-emerald-400 text-xs md:text-sm px-4 py-2 rounded-lg border border-slate-700 font-mono shadow-xl flex items-center gap-2">
+        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        Area Aktif: {areas.length} Ruang
+      </div>
+
       {showHeader && (
         <header className="bg-slate-900 p-4 md:p-6 text-center shadow-lg z-20 border-b border-slate-800 transition-all duration-300">
           <h1 className="text-xl md:text-4xl font-bold tracking-wide mb-1 md:mb-2 text-blue-400">KETERSEDIAAN TEMPAT DUDUK</h1>
           <h2 className="text-lg md:text-2xl font-semibold text-slate-200">{eventName || 'Event Tidak Ditemukan'}</h2>
           <p className="text-sm md:text-xl text-slate-400 mt-1">{eventDate} | Pukul {eventTime}</p>
           
-          {/* ✅ INDIKATOR DEBUG: Menampilkan jumlah area yang berhasil dimuat */}
-          <p className="text-xs md:text-sm text-emerald-400 mt-2 font-mono">
-            Total Area Tampil: {areas.length} Ruang
-          </p>
-
           {lastUpdate && (
-            <p className="text-xs md:text-sm text-slate-500 mt-1">
+            <p className="text-xs md:text-sm text-slate-500 mt-2">
               Update terakhir: {lastUpdate.toLocaleTimeString('id-ID')}
             </p>
           )}
@@ -264,9 +265,6 @@ export default function PublicDisplay() {
           <div className="w-full text-center text-slate-400 text-2xl">Belum ada Area yang diaktifkan untuk Event ini.</div>
         ) : (
           <div className="scroll-container w-full overflow-hidden">
-            {/* ✅ DIPERBAIKI: Duplikasi 2x saja, dengan translate -50%. 
-                Ini adalah standar industri untuk marquee dengan lebar item yang BERVARIASI. 
-                Saat mencapai -50%, ia akan reset ke 0% secara mulus karena set ke-2 identik dengan set ke-1. */}
             <div className="scroll-content flex gap-8 animate-marquee">
               {[...areas, ...areas].map((area, index) => {
                 const grid = generateGrid(area.columns)
@@ -349,13 +347,11 @@ export default function PublicDisplay() {
       </footer>
 
       <style>{`
-        /* ✅ DIPERBAIKI: translateX(-50%) karena kita menduplikasi array tepat 2 kali */
         @keyframes marquee { 
           0% { transform: translateX(0); } 
           100% { transform: translateX(-50%); } 
         }
         .animate-marquee { 
-          /* ✅ DIPERLAMBAT: 60 detik agar 12 area sempat terbaca dengan jelas */
           animation: marquee 60s linear infinite; 
         }
         .scroll-content:hover { 
