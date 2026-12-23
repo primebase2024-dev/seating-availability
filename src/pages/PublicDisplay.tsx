@@ -395,30 +395,23 @@ export default function PublicDisplay() {
 
       {/* HEADER */}
       {showHeader && (
-        <header className="p-3 md:p-5 text-center shadow-lg z-20 border-b transition-all duration-300 flex-shrink-0" style={{ backgroundColor: colors.headerBg, borderColor: colors.border }}>
+        <header className="relative p-3 md:p-5 text-center shadow-lg z-20 border-b transition-all duration-300 flex-shrink-0" style={{ backgroundColor: colors.headerBg, borderColor: colors.border }}>
+
+          {/* ✅ Logo POJOK KIRI header — HP saja, center vertikal terhadap SELURUH header (bukan per-baris) */}
+          <img
+            src={LOGO_URL}
+            alt="Logo Paroki"
+            aria-hidden="true"
+            className="absolute left-2 top-1/2 -translate-y-1/2 w-16 h-16 md:hidden object-contain rounded-full bg-white/90 p-1 shadow-md pointer-events-none select-none"
+            draggable={false}
+            onError={(e) => console.error('❌ LOGO GAGAL LOAD:', LOGO_URL, e)}
+          />
+
+          {/* Semua teks tetap flow normal + text-center penuh (logo absolute tidak mengambil ruang) */}
           <h1 className="text-lg md:text-3xl font-bold tracking-wide mb-1" style={{ color: colors.textAccent }}>KETERSEDIAAN TEMPAT DUDUK</h1>
-          {/* ✅ Logo di POJOK KIRI (besar) + teks event BENAR-BENAR center (grid 3 kolom) */}
-          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 mt-1">
-            {/* Kolom 1: logo kiri — HP saja */}
-            <img
-              src={LOGO_URL}
-              alt="Logo Paroki"
-              className="w-16 h-16 md:hidden object-contain rounded-full bg-white/90 p-1 shadow-md shrink-0"
-              draggable={false}
-              onError={(e) => console.error('❌ LOGO GAGAL LOAD:', LOGO_URL, e)}
-            />
-
-            {/* Kolom 2: teks event — center penuh di kolom tengah */}
-            <h2
-              className="text-base md:text-2xl font-semibold text-center leading-tight"
-              style={{ color: colors.textSecondary }}
-            >
-              {eventName || 'Event Tidak Ditemukan'}
-            </h2>
-
-            {/* Kolom 3: SPACER kanan (sama lebar logo) → agar teks kolom-2 center terhadap layar, bukan terhadap sisa ruang */}
-            <div className="w-16 h-16 md:hidden" aria-hidden="true" />
-          </div>
+          <h2 className="text-base md:text-2xl font-semibold leading-tight" style={{ color: colors.textSecondary }}>
+            {eventName || 'Event Tidak Ditemukan'}
+          </h2>
           <p className="text-xs md:text-lg mt-1" style={{ color: colors.textMuted }}>{eventDate} | Pukul {eventTime}</p>
           {isLiveMode && (
             <span className="block text-[10px] md:text-xs mt-1 font-mono" style={{ color: colors.textAccent }}>
