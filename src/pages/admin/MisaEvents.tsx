@@ -394,28 +394,17 @@ export default function MisaEvents() {
               <div className="bg-white rounded-xl p-6 md:p-8 text-center shadow-2xl max-w-sm w-full border-t-4 border-purple-600">
                 <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-3">QR Code Layar TV</h3>
                 
-                {/* ✅ Card info event — judul center, logo di bawah (di atas QR) */}
-                <div className="bg-purple-50 rounded-lg p-4 md:p-6 mb-5 border border-purple-100 text-center">
-                  <p className="text-xs md:text-sm font-bold text-purple-600 uppercase tracking-widest mb-2">
-                    QR Code
-                  </p>
-                  <h2 className="text-lg md:text-2xl font-black text-purple-900 leading-tight">
+                <div className="bg-purple-50 rounded-lg p-4 mb-5 border border-purple-100">
+                  <h2 className="text-xl font-black text-purple-900 leading-tight mb-2">
                     {currentEvent?.nama || 'Event Tidak Ditemukan'}
                   </h2>
-                  <div className="flex items-center justify-center gap-2 text-sm text-purple-700 font-semibold mt-2">
+                  <div className="flex items-center justify-center gap-2 text-sm text-purple-700 font-semibold">
                     <span>📅 {currentEvent?.tanggal}</span>
                     <span>•</span>
                     <span>🕒 {currentEvent?.waktu}</span>
                   </div>
-
-                  {/* ✅ Logo paroki di tengah, di atas QR code */}
-                  <div className="flex justify-center mt-4 mb-2">
-                    <img
-                      src={LOGO_URL}
-                      alt="Logo Paroki"
-                      className="w-24 h-24 md:w-28 md:h-28 object-contain rounded-full bg-white/90 p-2 shadow-sm"
-                      draggable={false}
-                    />
+                  <div className="text-xs text-purple-600 mt-2 font-medium">
+                    📍 {currentEvent?.lokasi}
                   </div>
                 </div>
 
@@ -450,6 +439,7 @@ export default function MisaEvents() {
                   </button>
                 </div>
               </div>
+
               {/* ✅ CSS PRINT — letakkan di dalam modal, di akhir */}
               <style>{`
                 @media print {
