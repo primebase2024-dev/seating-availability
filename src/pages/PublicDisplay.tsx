@@ -397,22 +397,28 @@ export default function PublicDisplay() {
       {showHeader && (
         <header className="p-3 md:p-5 text-center shadow-lg z-20 border-b transition-all duration-300 flex-shrink-0" style={{ backgroundColor: colors.headerBg, borderColor: colors.border }}>
           <h1 className="text-lg md:text-3xl font-bold tracking-wide mb-1" style={{ color: colors.textAccent }}>KETERSEDIAAN TEMPAT DUDUK</h1>
-          {/* ✅ Logo di POJOK KIRI baris nama event — HP saja. Teks tetap center. */}
-          <div className="relative flex items-center justify-center min-h-[56px]">
+          {/* ✅ Logo di POJOK KIRI (besar) + teks event BENAR-BENAR center (grid 3 kolom) */}
+          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 mt-1">
+            {/* Kolom 1: logo kiri — HP saja */}
             <img
               src={LOGO_URL}
               alt="Logo Paroki"
-              className="absolute left-0 top-1/2 -translate-y-1/2 w-14 h-14 md:hidden object-contain rounded-full bg-white/90 p-1.5 shadow-md shrink-0"
+              className="w-16 h-16 md:hidden object-contain rounded-full bg-white/90 p-1 shadow-md shrink-0"
               draggable={false}
               onError={(e) => console.error('❌ LOGO GAGAL LOAD:', LOGO_URL, e)}
             />
+
+            {/* Kolom 2: teks event — center penuh di kolom tengah */}
             <h2
-              className="text-base md:text-2xl font-semibold text-center px-16 md:px-0"
+              className="text-base md:text-2xl font-semibold text-center leading-tight"
               style={{ color: colors.textSecondary }}
             >
               {eventName || 'Event Tidak Ditemukan'}
             </h2>
-          </div>  
+
+            {/* Kolom 3: SPACER kanan (sama lebar logo) → agar teks kolom-2 center terhadap layar, bukan terhadap sisa ruang */}
+            <div className="w-16 h-16 md:hidden" aria-hidden="true" />
+          </div>
           <p className="text-xs md:text-lg mt-1" style={{ color: colors.textMuted }}>{eventDate} | Pukul {eventTime}</p>
           {isLiveMode && (
             <span className="block text-[10px] md:text-xs mt-1 font-mono" style={{ color: colors.textAccent }}>
