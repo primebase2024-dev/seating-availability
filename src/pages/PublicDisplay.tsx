@@ -402,7 +402,8 @@ export default function PublicDisplay() {
             src={LOGO_URL}
             alt="Logo Paroki"
             aria-hidden="true"
-            className="absolute left-2 top-1/2 -translate-y-1/2 w-16 h-16 md:hidden object-contain rounded-full bg-white/90 p-1 shadow-md pointer-events-none select-none"
+            //className="absolute left-2 top-1/2 -translate-y-1/2 w-16 h-16 md:hidden object-contain rounded-full bg-white/90 p-1 shadow-md pointer-events-none select-none"
+            className="absolute left-2 bottom-3 w-16 h-16 md:hidden object-contain rounded-full bg-white/90 p-1 shadow-md pointer-events-none select-none"
             draggable={false}
             onError={(e) => console.error('❌ LOGO GAGAL LOAD:', LOGO_URL, e)}
           />
