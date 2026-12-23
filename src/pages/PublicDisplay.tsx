@@ -22,6 +22,87 @@ interface AreaData {
   columns: ColumnData[]
 }
 
+// ============================================================
+// 🎨 THEME CONFIG — 'auto' adalah tema meta (resolve ke dark/light)
+// ============================================================
+type Theme = 'dark' | 'light' | 'blue' | 'auto'
+type ResolvedTheme = 'dark' | 'light' | 'blue' // tema yang benar-benar di-render
+
+interface ThemeColors {
+  bgPrimary: string
+  bgSecondary: string
+  bgTertiary: string
+  bgCard: string
+  textPrimary: string
+  textSecondary: string
+  textMuted: string
+  textAccent: string
+  border: string
+  borderStrong: string
+  headerBg: string
+  footerBg: string
+  altarBg: string
+  altarText: string
+  emptyBg: string
+  emptyText: string
+  badgeBg: string
+  badgeBorder: string
+}
+
+const THEMES: Record<ResolvedTheme, ThemeColors> = {
+  dark: {
+    bgPrimary: '#020617', bgSecondary: '#0f172a', bgTertiary: '#1e293b', bgCard: '#0f172a',
+    textPrimary: '#f1f5f9', textSecondary: '#e2e8f0', textMuted: '#94a3b8', textAccent: '#60a5fa',
+    border: '#334155', borderStrong: '#475569', headerBg: '#0f172a', footerBg: '#0f172a',
+    altarBg: '#e2e8f0', altarText: '#0f172a', emptyBg: 'rgba(2, 6, 23, 0.5)', emptyText: '#334155',
+    badgeBg: 'rgba(15, 23, 42, 0.8)', badgeBorder: 'rgba(21, 128, 61, 0.5)',
+  },
+  light: {
+    bgPrimary: '#f8fafc', bgSecondary: '#ffffff', bgTertiary: '#f1f5f9', bgCard: '#ffffff',
+    textPrimary: '#0f172a', textSecondary: '#1e293b', textMuted: '#64748b', textAccent: '#2563eb',
+    border: '#e2e8f0', borderStrong: '#cbd5e1', headerBg: '#ffffff', footerBg: '#ffffff',
+    altarBg: '#0f172a', altarText: '#ffffff', emptyBg: 'rgba(241, 245, 249, 0.8)', emptyText: '#cbd5e1',
+    badgeBg: 'rgba(255, 255, 255, 0.9)', badgeBorder: 'rgba(21, 128, 61, 0.3)',
+  },
+  blue: {
+    bgPrimary: '#0c1e3f', bgSecondary: '#152d5c', bgTertiary: '#1e3a6e', bgCard: '#152d5c',
+    textPrimary: '#e0ecff', textSecondary: '#c7d9f5', textMuted: '#8aa8d4', textAccent: '#60a5fa',
+    border: '#2a4a82', borderStrong: '#3b5f9e', headerBg: '#152d5c', footerBg: '#152d5c',
+    altarBg: '#e0ecff', altarText: '#0c1e3f', emptyBg: 'rgba(12, 30, 63, 0.5)', emptyText: '#2a4a82',
+    badgeBg: 'rgba(21, 45, 92, 0.85)', badgeBorder: 'rgba(96, 165, 250, 0.4)',
+  },
+}
+
+const THEME_LABELS: Record<Theme, string> = {
+  auto: '🌗 Auto',
+  dark: '🌙 Dark',
+  light: '☀️ Light',
+  blue: '💙 Blue',
+}
+
+// Urutan cycle saat tekan T: auto → dark → light → blue → auto
+const THEME_ORDER: Theme[] = ['auto', 'dark', 'light', 'blue']
+
+const THEME_STORAGE_KEY = 'sktd-theme'
+
+// ✅ Helper aman baca localStorage (mode incognito bisa throw)
+function readStoredTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY) as Theme | null
+    return saved && THEME_ORDER.includes(saved) ? saved : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+function writeStoredTheme(t: Theme) {
+  try { localStorage.setItem(THEME_STORAGE_KEY, t) } catch { /* ignore */ }
+}
+// ✅ Helper deteksi preferensi OS (guard SSR / browser lama)
+function getSystemDark(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+}
+
 export default function PublicDisplay() {
   const { eventId } = useParams<{ eventId: string }>()
   const [searchParams] = useSearchParams()
@@ -39,6 +120,31 @@ export default function PublicDisplay() {
 
   const [showHeader, setShowHeader] = useState(true)
   const [showFooter, setShowFooter] = useState(true)
+
+  // ✅ THEME: 'theme' = pilihan user (bisa 'auto'); 'systemDark' = preferensi OS
+  const [theme, setTheme] = useState<Theme>(readStoredTheme)
+  const [systemDark, setSystemDark] = useState<boolean>(getSystemDark)
+
+  // ✅ RESOLVE: 'auto' → dark/light sesuai OS; lainnya → langsung
+  const resolvedTheme: ResolvedTheme = theme === 'auto' ? (systemDark ? 'dark' : 'light') : theme
+  const colors = THEMES[resolvedTheme]
+
+  // Persist tema saat berubah
+  useEffect(() => { writeStoredTheme(theme) }, [theme])
+
+  // ✅ LIVE UPDATE: dengar perubahan preferensi OS (HP ganti night mode)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const handler = (e: MediaQueryListEvent) => setSystemDark(e.matches)
+    // addEventListener didukung modern; fallback addListener untuk browser TV lama
+    if (mq.addEventListener) mq.addEventListener('change', handler)
+    else mq.addListener(handler)
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', handler)
+      else mq.removeListener(handler)
+    }
+  }, [])
 
   const [currentIndex, setCurrentIndex] = useState(0)
   const [targetEventId, setTargetEventId] = useState<string | null>(null)
@@ -184,10 +290,17 @@ export default function PublicDisplay() {
     return () => { mounted = false; clearInterval(interval) }
   }, [eventId])
 
+  // ✅ KEYBOARD: H (header), F (footer), T (cycle tema)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'h' || e.key === 'H') setShowHeader(prev => !prev)
       if (e.key === 'f' || e.key === 'F') setShowFooter(prev => !prev)
+      if (e.key === 't' || e.key === 'T') {
+        setTheme(prev => {
+          const idx = THEME_ORDER.indexOf(prev)
+          return THEME_ORDER[(idx + 1) % THEME_ORDER.length]
+        })
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -226,30 +339,51 @@ export default function PublicDisplay() {
 
   const safeIndex = areas.length > 0 ? currentIndex % areas.length : 0
 
+  // ✅ Label tema dengan info hasil resolve saat 'auto'
+  const themeLabel = theme === 'auto'
+    ? `🌗 Auto (${systemDark ? '🌙' : '☀️'})`
+    : THEME_LABELS[theme]
+
   if (loading && areas.length === 0) {
     return (
-      <div className="h-screen bg-slate-950 flex items-center justify-center">
-        <h1 className="text-2xl md:text-4xl font-bold text-slate-300 animate-pulse">Memuat Data Kursi...</h1>
+      <div className="h-screen flex items-center justify-center" style={{ backgroundColor: colors.bgPrimary }}>
+        <h1 className="text-2xl md:text-4xl font-bold animate-pulse" style={{ color: colors.textMuted }}>Memuat Data Kursi...</h1>
       </div>
     )
   }
 
   return (
-    <div className="h-screen bg-slate-950 text-slate-100 flex flex-col overflow-hidden">
+    <div
+      className="h-screen flex flex-col overflow-hidden transition-colors duration-300"
+      style={{
+        backgroundColor: colors.bgPrimary,
+        color: colors.textPrimary,
+        ['--bg-primary' as string]: colors.bgPrimary,
+        ['--bg-secondary' as string]: colors.bgSecondary,
+        ['--bg-tertiary' as string]: colors.bgTertiary,
+        ['--text-primary' as string]: colors.textPrimary,
+        ['--text-secondary' as string]: colors.textSecondary,
+        ['--text-muted' as string]: colors.textMuted,
+        ['--text-accent' as string]: colors.textAccent,
+        ['--border' as string]: colors.border,
+        ['--border-strong' as string]: colors.borderStrong,
+      }}
+    >
 
-      {/* STATUS GUARD (link per-event yang TIDAK aktif) */}
+      {/* STATUS GUARD */}
       {!isLiveMode && eventStatus && eventStatus !== 'active' && (
-        <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur flex items-center justify-center p-6">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-8 md:p-12 max-w-lg text-center shadow-2xl">
+        <div className="fixed inset-0 z-50 backdrop-blur flex items-center justify-center p-6" style={{ backgroundColor: colors.bgPrimary + 'f0' }}>
+          <div className="rounded-2xl p-8 md:p-12 max-w-lg text-center shadow-2xl border" style={{ backgroundColor: colors.bgSecondary, borderColor: colors.border }}>
             <div className="text-6xl mb-4">{eventStatus === 'completed' ? '🕊️' : '⏳'}</div>
-            <h2 className="text-2xl md:text-3xl font-black text-slate-100 mb-2">
+            <h2 className="text-2xl md:text-3xl font-black mb-2" style={{ color: colors.textPrimary }}>
               {eventStatus === 'completed' ? 'Misa Telah Selesai' : 'Misa Belum Dimulai'}
             </h2>
-            <p className="text-slate-400 mb-1">{eventName}</p>
-            <p className="text-sm text-slate-500 mb-6">{eventDate} • Pukul {eventTime}</p>
+            <p style={{ color: colors.textMuted }}>{eventName}</p>
+            <p className="text-sm mb-6" style={{ color: colors.textMuted }}>{eventDate} • Pukul {eventTime}</p>
             <a
               href={`/display/live?t=${tenantId}`}
-              className="inline-block px-6 py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition"
+              className="inline-block px-6 py-3 text-white font-bold rounded-lg hover:opacity-90 transition"
+              style={{ backgroundColor: colors.textAccent }}
             >
               📺 Lihat Misa yang Sedang Berlangsung
             </a>
@@ -257,22 +391,22 @@ export default function PublicDisplay() {
         </div>
       )}
 
-      {/* HEADER (toggle H) */}
+      {/* HEADER */}
       {showHeader && (
-        <header className="bg-slate-900 p-3 md:p-5 text-center shadow-lg z-20 border-b border-slate-800 transition-all duration-300 flex-shrink-0">
-          <h1 className="text-lg md:text-3xl font-bold tracking-wide mb-1 text-blue-400">KETERSEDIAAN TEMPAT DUDUK</h1>
-          <h2 className="text-base md:text-2xl font-semibold text-slate-200">{eventName || 'Event Tidak Ditemukan'}</h2>
-          <p className="text-xs md:text-lg text-slate-400 mt-1">{eventDate} | Pukul {eventTime}</p>
+        <header className="p-3 md:p-5 text-center shadow-lg z-20 border-b transition-all duration-300 flex-shrink-0" style={{ backgroundColor: colors.headerBg, borderColor: colors.border }}>
+          <h1 className="text-lg md:text-3xl font-bold tracking-wide mb-1" style={{ color: colors.textAccent }}>KETERSEDIAAN TEMPAT DUDUK</h1>
+          <h2 className="text-base md:text-2xl font-semibold" style={{ color: colors.textSecondary }}>{eventName || 'Event Tidak Ditemukan'}</h2>
+          <p className="text-xs md:text-lg mt-1" style={{ color: colors.textMuted }}>{eventDate} | Pukul {eventTime}</p>
           {isLiveMode && (
-            <span className="block text-[10px] md:text-xs text-blue-500 mt-1 font-mono">
+            <span className="block text-[10px] md:text-xs mt-1 font-mono" style={{ color: colors.textAccent }}>
               📡 Mode LIVE — otomatis mengikuti event aktif
             </span>
           )}
           {lastUpdate && (
-            <p className="text-[10px] md:text-sm text-slate-500 mt-1">Update terakhir: {lastUpdate.toLocaleTimeString('id-ID')}</p>
+            <p className="text-[10px] md:text-sm mt-1" style={{ color: colors.textMuted }}>Update terakhir: {lastUpdate.toLocaleTimeString('id-ID')}</p>
           )}
           {error && (
-            <p className="text-xs md:text-sm text-red-400 mt-1 animate-pulse">⚠️ {error}</p>
+            <p className="text-xs md:text-sm mt-1 animate-pulse text-red-400">⚠️ {error}</p>
           )}
         </header>
       )}
@@ -280,48 +414,58 @@ export default function PublicDisplay() {
       {/* MAIN */}
       <main className="flex-1 min-h-0 relative w-full overflow-hidden">
 
-        {/* ============================================================ */}
-        {/* ✅ OVERLAY: badge status (kiri) + counter (kanan)             */}
-        {/*    absolute di MAIN => otomatis DI BAWAH header, seperti 1/12 */}
-        {/* ============================================================ */}
+        {/* OVERLAY: badge status (kiri) + tema & counter (kanan) */}
         <div className="absolute top-3 left-3 right-3 z-30 flex items-start justify-between gap-2 pointer-events-none">
           {eventStatus === 'active' && (
-            <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold text-green-400 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-green-700/50 shadow-lg">
+            <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold text-green-400 rounded-full border shadow-lg px-3 py-1.5" style={{ backgroundColor: colors.badgeBg, borderColor: colors.badgeBorder }}>
               <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
               SEDANG BERLANGSUNG
             </div>
           )}
           {eventStatus === 'completed' && (
-            <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold text-slate-400 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-slate-700/50 shadow-lg">
+            <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold rounded-full border shadow-lg px-3 py-1.5" style={{ backgroundColor: colors.badgeBg, borderColor: colors.border, color: colors.textMuted }}>
               SELESAI
             </div>
           )}
           {eventStatus === 'draft' && (
-            <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold text-yellow-500 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-yellow-700/50 shadow-lg">
+            <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold text-yellow-500 rounded-full border shadow-lg px-3 py-1.5" style={{ backgroundColor: colors.badgeBg, borderColor: 'rgba(234, 179, 8, 0.5)' }}>
               DRAFT
             </div>
           )}
 
-          {/* Counter hanya di desktop (di mobile tidak ada carousel) */}
-          {areas.length > 0 && (
-            <div className="hidden md:inline-flex bg-black/60 backdrop-blur px-4 py-2 rounded-lg text-sm md:text-base text-slate-200 border border-slate-700 font-mono">
-              {safeIndex + 1} / {areas.length}
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {/* ✅ Tombol tema: klik untuk cycle, tampilkan hasil resolve saat auto */}
+            <button
+              onClick={() => {
+                const idx = THEME_ORDER.indexOf(theme)
+                setTheme(THEME_ORDER[(idx + 1) % THEME_ORDER.length])
+              }}
+              className="pointer-events-auto inline-flex items-center gap-1 text-xs font-bold rounded-full border shadow-lg px-3 py-1.5 hover:scale-105 transition"
+              style={{ backgroundColor: colors.badgeBg, borderColor: colors.border, color: colors.textSecondary }}
+              title="Ganti tema (tekan T): Auto → Dark → Light → Blue"
+            >
+              {themeLabel}
+            </button>
+
+            {areas.length > 0 && (
+              <div className="hidden md:inline-flex rounded-lg px-4 py-2 text-sm md:text-base border font-mono" style={{ backgroundColor: 'rgba(0,0,0,0.6)', borderColor: colors.border, color: colors.textSecondary }}>
+                {safeIndex + 1} / {areas.length}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* MOBILE VIEW */}
-        {/* ✅ pt-14 agar card pertama tidak tertutup badge overlay */}
         <div className="block md:hidden h-full overflow-y-auto px-4 pt-14 pb-24 space-y-6">
           {areas.length === 0 ? (
-            <div className="text-center text-slate-400 text-lg mt-10">Belum ada Area yang diaktifkan.</div>
+            <div className="text-center text-lg mt-10" style={{ color: colors.textMuted }}>Belum ada Area yang diaktifkan.</div>
           ) : (
             areas.map((area) => {
               const grid = generateGrid(area.columns)
               return (
-                <div key={area.id} className="bg-slate-900 rounded-xl p-4 shadow-xl border border-slate-800">
-                  <h1 className="text-xl font-bold text-center mb-4 text-blue-400 border-b border-slate-800 pb-2">{area.nama}</h1>
-                  <div className="bg-slate-200 text-slate-900 rounded-lg px-4 py-2 mb-4 mx-auto w-fit shadow-lg flex items-center gap-2">
+                <div key={area.id} className="rounded-xl p-4 shadow-xl border" style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}>
+                  <h1 className="text-xl font-bold text-center mb-4 border-b pb-2" style={{ color: colors.textAccent, borderColor: colors.border }}>{area.nama}</h1>
+                  <div className="rounded-lg px-4 py-2 mb-4 mx-auto w-fit shadow-lg flex items-center gap-2" style={{ backgroundColor: colors.altarBg, color: colors.altarText }}>
                     <div className="text-xl">✝️</div><div className="font-bold">ALTAR</div>
                   </div>
                   {grid && (
@@ -329,25 +473,27 @@ export default function PublicDisplay() {
                       <table className="border-collapse w-fit mx-auto">
                         <thead>
                           <tr>
-                            <th className="border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-slate-400"></th>
-                            {grid.kolomList.map(k => (<th key={k} className="border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-bold min-w-[40px] text-slate-300">{k}</th>))}
+                            <th className="border px-2 py-1 text-xs font-bold" style={{ borderColor: colors.border, backgroundColor: colors.bgTertiary, color: colors.textMuted }}></th>
+                            {grid.kolomList.map(k => (<th key={k} className="border px-3 py-1 text-xs font-bold min-w-[40px]" style={{ borderColor: colors.border, backgroundColor: colors.bgTertiary, color: colors.textSecondary }}>{k}</th>))}
                           </tr>
                         </thead>
                         <tbody>
                           {Array.from({ length: grid.maxBaris }, (_, i) => i + 1).map(b => (
                             <tr key={b}>
-                              <td className="border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-bold text-center text-slate-400">{b}</td>
+                              <td className="border px-2 py-1 text-xs font-bold text-center" style={{ borderColor: colors.border, backgroundColor: colors.bgTertiary, color: colors.textMuted }}>{b}</td>
                               {grid.kolomList.map(k => {
                                 const col = area.columns.find(c => c.baris === b && c.kolom === k)
                                 return (
-                                  <td key={`${b}-${k}`} className="border border-slate-700 p-1">
+                                  <td key={`${b}-${k}`} className="border p-1" style={{ borderColor: colors.border }}>
                                     {col ? (
                                       <div className={`rounded p-2 flex flex-col items-center justify-center shadow-sm ${getStatusColor(col.status)}`}>
                                         <span className="text-[10px] font-bold opacity-80 leading-none mb-1">{col.nama_display}</span>
                                         <span className="text-[10px] font-bold leading-none">{getStatusText(col)}</span>
                                       </div>
                                     ) : (
-                                      <div className="bg-slate-950/50 rounded p-2 flex items-center justify-center min-h-[30px]"><span className="text-slate-700 text-xs">-</span></div>
+                                      <div className="rounded p-2 flex items-center justify-center min-h-[30px]" style={{ backgroundColor: colors.emptyBg }}>
+                                        <span className="text-xs" style={{ color: colors.emptyText }}>-</span>
+                                      </div>
                                     )}
                                   </td>
                                 )
@@ -364,7 +510,7 @@ export default function PublicDisplay() {
           )}
         </div>
 
-        {/* DESKTOP / TV VIEW (FULL SCREEN CAROUSEL) */}
+        {/* DESKTOP / TV VIEW */}
         <div className="hidden md:flex h-full w-full relative">
           <div
             className="flex transition-transform duration-700 ease-in-out h-full w-full"
@@ -374,9 +520,9 @@ export default function PublicDisplay() {
               const grid = generateGrid(area.columns)
               return (
                 <div key={area.id} className="w-full h-full flex-shrink-0 flex items-center justify-center p-6 overflow-auto">
-                  <div className="bg-slate-900 rounded-2xl p-6 md:p-10 shadow-2xl border border-slate-800 max-w-full">
-                    <h3 className="text-3xl md:text-5xl font-bold text-center mb-6 text-blue-400">{area.nama}</h3>
-                    <div className="bg-slate-200 text-slate-900 rounded-lg px-8 py-3 mb-8 mx-auto w-fit shadow-lg text-center">
+                  <div className="rounded-2xl p-6 md:p-10 shadow-2xl border max-w-full" style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}>
+                    <h3 className="text-3xl md:text-5xl font-bold text-center mb-6" style={{ color: colors.textAccent }}>{area.nama}</h3>
+                    <div className="rounded-lg px-8 py-3 mb-8 mx-auto w-fit shadow-lg text-center" style={{ backgroundColor: colors.altarBg, color: colors.altarText }}>
                       <div className="text-3xl mb-1">✝️</div>
                       <div className="font-bold text-xl">ALTAR</div>
                     </div>
@@ -385,20 +531,20 @@ export default function PublicDisplay() {
                         <table className="border-collapse w-fit mx-auto">
                           <thead>
                             <tr>
-                              <th className="border-2 border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-400"></th>
+                              <th className="border px-4 py-2 text-sm font-bold" style={{ borderColor: colors.borderStrong, backgroundColor: colors.bgTertiary, color: colors.textMuted }}></th>
                               {grid.kolomList.map(k => (
-                                <th key={k} className="border-2 border-slate-700 bg-slate-800 px-6 py-2 text-xl font-bold min-w-[120px] text-slate-300">{k}</th>
+                                <th key={k} className="border px-6 py-2 text-xl font-bold min-w-[120px]" style={{ borderColor: colors.borderStrong, backgroundColor: colors.bgTertiary, color: colors.textSecondary }}>{k}</th>
                               ))}
                             </tr>
                           </thead>
                           <tbody>
                             {Array.from({ length: grid.maxBaris }, (_, i) => i + 1).map(b => (
                               <tr key={b}>
-                                <td className="border-2 border-slate-700 bg-slate-800 px-4 py-3 text-xl font-bold text-center min-w-[50px] text-slate-400">{b}</td>
+                                <td className="border px-4 py-3 text-xl font-bold text-center min-w-[50px]" style={{ borderColor: colors.borderStrong, backgroundColor: colors.bgTertiary, color: colors.textMuted }}>{b}</td>
                                 {grid.kolomList.map(k => {
                                   const col = area.columns.find(c => c.baris === b && c.kolom === k)
                                   return (
-                                    <td key={`${b}-${k}`} className="border-2 border-slate-700 p-2">
+                                    <td key={`${b}-${k}`} className="border p-2" style={{ borderColor: colors.borderStrong }}>
                                       {col ? (
                                         <div className={`rounded-lg p-4 flex flex-col items-center justify-center shadow-md ${getStatusColor(col.status)}`}>
                                           <span className="text-xs font-medium opacity-80 mb-1">KOLOM</span>
@@ -406,8 +552,8 @@ export default function PublicDisplay() {
                                           <span className="text-sm font-bold tracking-wider">{getStatusText(col)}</span>
                                         </div>
                                       ) : (
-                                        <div className="bg-slate-950/50 rounded-lg p-4 flex items-center justify-center min-h-[90px]">
-                                          <span className="text-slate-700 text-2xl">-</span>
+                                        <div className="rounded-lg p-4 flex items-center justify-center min-h-[90px]" style={{ backgroundColor: colors.emptyBg }}>
+                                          <span className="text-2xl" style={{ color: colors.emptyText }}>-</span>
                                         </div>
                                       )}
                                     </td>
@@ -424,32 +570,32 @@ export default function PublicDisplay() {
               )
             })}
           </div>
-          {/* counter lama DIHAPUS (sudah pindah ke overlay di atas) */}
         </div>
       </main>
 
-      {/* FOOTER (toggle F) */}
+      {/* FOOTER */}
       {showFooter && (
-        <footer className="bg-slate-900 border-t border-slate-800 p-3 md:p-4 z-20 flex-shrink-0">
+        <footer className="border-t p-3 md:p-4 z-20 flex-shrink-0" style={{ backgroundColor: colors.footerBg, borderColor: colors.border }}>
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-3 md:gap-6">
-            <div className="flex flex-wrap justify-center gap-4 md:gap-6 text-xs md:text-sm font-semibold text-slate-300">
+            <div className="flex flex-wrap justify-center gap-4 md:gap-6 text-xs md:text-sm font-semibold" style={{ color: colors.textSecondary }}>
               <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-emerald-600"></div>Tersedia</div>
               <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-yellow-500"></div>Hampir Penuh</div>
               <div className="flex items-center gap-2"><div className="w-4 h-4 md:w-5 md:h-5 rounded bg-red-600"></div>Penuh</div>
             </div>
             <div className="flex flex-wrap justify-center items-center gap-4 md:gap-8 text-xs md:text-sm">
-              <span className="flex items-center gap-2 text-emerald-400 font-mono">
+              <span className="flex items-center gap-2 font-mono" style={{ color: '#34d399' }}>
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                 Area Aktif: {areas.length} Ruang
               </span>
               {areas.length > 0 && (
-                <span className="text-blue-300 font-medium flex items-center gap-2">
+                <span className="font-medium flex items-center gap-2" style={{ color: colors.textAccent }}>
                   ▶ Sedang tampil: {areas[safeIndex]?.nama}
                 </span>
               )}
-              <span className="hidden md:flex items-center gap-2 text-slate-600">
-                <kbd className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 font-mono">H</kbd> header
-                <kbd className="bg-slate-800 px-2 py-0.5 rounded border border-slate-700 font-mono">F</kbd> footer
+              <span className="hidden md:flex items-center gap-2" style={{ color: colors.textMuted }}>
+                <kbd className="px-2 py-0.5 rounded border font-mono text-xs" style={{ backgroundColor: colors.bgTertiary, borderColor: colors.border }}>H</kbd> header
+                <kbd className="px-2 py-0.5 rounded border font-mono text-xs" style={{ backgroundColor: colors.bgTertiary, borderColor: colors.border }}>F</kbd> footer
+                <kbd className="px-2 py-0.5 rounded border font-mono text-xs" style={{ backgroundColor: colors.bgTertiary, borderColor: colors.border }}>T</kbd> tema
               </span>
             </div>
           </div>
