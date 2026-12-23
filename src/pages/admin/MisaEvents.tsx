@@ -390,82 +390,116 @@ export default function MisaEvents() {
         {showQrModal && (() => {
           const currentEvent = events.find(e => e.id === qrEventId)
           return (
-            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-              <div className="bg-white rounded-xl p-6 md:p-8 text-center shadow-2xl max-w-sm w-full border-t-4 border-purple-600">
-                <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-3">QR Code Layar TV</h3>
-                
-                <div className="bg-purple-50 rounded-lg p-4 mb-5 border border-purple-100">
-                  <h2 className="text-xl font-black text-purple-900 leading-tight mb-2">
-                    {currentEvent?.nama || 'Event Tidak Ditemukan'}
-                  </h2>
-                  <div className="flex items-center justify-center gap-2 text-sm text-purple-700 font-semibold">
-                    <span>📅 {currentEvent?.tanggal}</span>
-                    <span>•</span>
-                    <span>🕒 {currentEvent?.waktu}</span>
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 qr-print-modal">
+              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+                <div className="bg-white rounded-xl p-6 md:p-8 text-center shadow-2xl max-w-sm w-full border-t-4 border-purple-600">
+                  <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-3">QR Code Layar TV</h3>
+                  
+                  <div className="bg-purple-50 rounded-lg p-4 mb-5 border border-purple-100">
+                    <h2 className="text-xl font-black text-purple-900 leading-tight mb-2">
+                      {currentEvent?.nama || 'Event Tidak Ditemukan'}
+                    </h2>
+                    <div className="flex items-center justify-center gap-2 text-sm text-purple-700 font-semibold">
+                      <span>📅 {currentEvent?.tanggal}</span>
+                      <span>•</span>
+                      <span>🕒 {currentEvent?.waktu}</span>
+                    </div>
+                    <div className="text-xs text-purple-600 mt-2 font-medium">
+                      📍 {currentEvent?.lokasi}
+                    </div>
                   </div>
-                  <div className="text-xs text-purple-600 mt-2 font-medium">
-                    📍 {currentEvent?.lokasi}
+                  {/* ✅ Logo paroki di tengah, di atas QR code */}
+                  <div className="flex justify-center mt-4 mb-2">
+                    <img
+                      src={LOGO_URL}
+                      alt="Logo Paroki"
+                      className="w-24 h-24 md:w-28 md:h-28 object-contain rounded-full bg-white/90 p-2 shadow-sm"
+                      draggable={false}
+                    />
+                  </div>
+                  <div className="bg-white p-4 rounded-lg border-2 border-dashed border-gray-300 inline-block mb-5 shadow-sm">
+                    <QRCodeSVG 
+                      value={`${window.location.origin}/display/${qrEventId}`} 
+                      size={220} 
+                      level="H" 
+                      includeMargin={true}
+                    />
+                  </div>
+                  
+                  <p className="text-sm text-gray-600 mb-6">
+                    Scan QR ini dengan HP umat untuk melihat ketersediaan kursi secara real-time.
+                    <span className="text-xs text-gray-400 mt-2 block italic">
+                      (Screenshot atau print halaman ini untuk ditempel di dekat layar TV)
+                    </span>
+                  </p>
+                  
+                  <div className="flex gap-3">
+                    <button 
+                      onClick={() => window.print()} 
+                      className="flex-1 px-4 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 font-bold flex items-center justify-center gap-2 transition"
+                    >
+                      🖨️ Print / Simpan
+                    </button>
+                    <button 
+                      onClick={() => setShowQrModal(false)} 
+                      className="flex-1 px-4 py-3 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 font-bold transition"
+                    >
+                      Tutup
+                    </button>
                   </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-lg border-2 border-dashed border-gray-300 inline-block mb-5 shadow-sm">
-                  <QRCodeSVG 
-                    value={`${window.location.origin}/display/${qrEventId}`} 
-                    size={220} 
-                    level="H" 
-                    includeMargin={true}
-                  />
-                </div>
-                
-                <p className="text-sm text-gray-600 mb-6">
-                  Scan QR ini dengan HP umat untuk melihat ketersediaan kursi secara real-time.
-                  <span className="text-xs text-gray-400 mt-2 block italic">
-                    (Screenshot atau print halaman ini untuk ditempel di dekat layar TV)
-                  </span>
-                </p>
-                
-                <div className="flex gap-3">
-                  <button 
-                    onClick={() => window.print()} 
-                    className="flex-1 px-4 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 font-bold flex items-center justify-center gap-2 transition"
-                  >
-                    🖨️ Print / Simpan
-                  </button>
-                  <button 
-                    onClick={() => setShowQrModal(false)} 
-                    className="flex-1 px-4 py-3 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 font-bold transition"
-                  >
-                    Tutup
-                  </button>
-                </div>
+                {/* ✅ CSS PRINT — letakkan di dalam modal, di akhir */}
+                <style>{`
+                  @media print {
+                    /* Sembunyikan SEMUA elemen di halaman */
+                    body * {
+                      visibility: hidden !important;
+                    }
+                    
+                    /* Kecuali modal QR dan isinya */
+                    .qr-print-modal,
+                    .qr-print-modal * {
+                      visibility: visible !important;
+                    }
+                    
+                    /* Posiskan modal QR memenuhi halaman saat print */
+                    .qr-print-modal {
+                      position: fixed !important;
+                      top: 0 !important;
+                      left: 0 !important;
+                      width: 100% !important;
+                      height: 100% !important;
+                      background: white !important;
+                      z-index: 99999 !important;
+                      display: flex !important;
+                      align-items: center !important;
+                      justify-content: center !important;
+                      padding: 20px !important;
+                    }
+                    
+                    /* Hilangkan overlay gelap */
+                    .qr-print-modal > div:first-child {
+                      background: white !important;
+                    }
+                    
+                    /* Sembunyikan tombol saat print */
+                    .qr-print-modal button {
+                      display: none !important;
+                    }
+                    
+                    /* Pastikan QR code tidak terpotong */
+                    .qr-print-modal .bg-white {
+                      page-break-inside: avoid;
+                    }
+                    
+                    /* Hilangkan shadow & border modal */
+                    .qr-print-modal .shadow-2xl {
+                      box-shadow: none !important;
+                    }
+                  }
+                `}</style>
               </div>
-
-              {/* ✅ CSS PRINT — letakkan di dalam modal, di akhir */}
-              <style>{`
-                @media print {
-                  /* Sembunyikan tombol saat print */
-                  button {
-                    display: none !important;
-                  }
-                  
-                  /* Pastikan background putih */
-                  body {
-                    background: white !important;
-                  }
-                  
-                  /* Hilangkan shadow & border modal */
-                  .fixed {
-                    position: static !important;
-                    background: white !important;
-                    box-shadow: none !important;
-                  }
-                  
-                  /* QR code tidak terpotong */
-                  .bg-white {
-                    page-break-inside: avoid;
-                  }
-                }
-              `}</style>
             </div>
           )
         })()}
