@@ -34,6 +34,7 @@ export default function MisaEvents() {
 
   // ✅ STATE BARU: Cek apakah sudah ada event aktif
   const [hasActiveEvent, setHasActiveEvent] = useState(false)
+  const LOGO_URL = '/logo.png'
 
   useEffect(() => {
     if (profile?.tenant_id) {
@@ -393,17 +394,30 @@ export default function MisaEvents() {
               <div className="bg-white rounded-xl p-6 md:p-8 text-center shadow-2xl max-w-sm w-full border-t-4 border-purple-600">
                 <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest mb-3">QR Code Layar TV</h3>
                 
+                {/* ✅ Card info event + logo di kiri (branding paroki) */}
                 <div className="bg-purple-50 rounded-lg p-4 mb-5 border border-purple-100">
-                  <h2 className="text-xl font-black text-purple-900 leading-tight mb-2">
-                    {currentEvent?.nama || 'Event Tidak Ditemukan'}
-                  </h2>
-                  <div className="flex items-center justify-center gap-2 text-sm text-purple-700 font-semibold">
-                    <span>📅 {currentEvent?.tanggal}</span>
-                    <span>•</span>
-                    <span>🕒 {currentEvent?.waktu}</span>
-                  </div>
-                  <div className="text-xs text-purple-600 mt-2 font-medium">
-                    📍 {currentEvent?.lokasi}
+                  <div className="flex items-start gap-3">
+                    {/* Logo paroki di kiri */}
+                    <img
+                      src={LOGO_URL}
+                      alt="Logo Paroki"
+                      className="w-14 h-14 shrink-0 object-contain rounded-full bg-white/90 p-1 shadow-sm"
+                      draggable={false}
+                    />
+                    {/* Info event di kanan, tetap center vertikal */}
+                    <div className="flex-1 min-w-0">
+                      <h2 className="text-lg md:text-xl font-black text-purple-900 leading-tight">
+                        {currentEvent?.nama || 'Event Tidak Ditemukan'}
+                      </h2>
+                      <div className="flex items-center gap-2 text-sm text-purple-700 font-semibold mt-1">
+                        <span>📅 {currentEvent?.tanggal}</span>
+                        <span>•</span>
+                        <span>🕒 {currentEvent?.waktu}</span>
+                      </div>
+                      <div className="text-xs text-purple-600 mt-1 font-medium truncate">
+                        📍 {currentEvent?.lokasi}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
