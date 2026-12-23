@@ -397,16 +397,19 @@ export default function PublicDisplay() {
       {showHeader && (
         <header className="p-3 md:p-5 text-center shadow-lg z-20 border-b transition-all duration-300 flex-shrink-0" style={{ backgroundColor: colors.headerBg, borderColor: colors.border }}>
           <h1 className="text-lg md:text-3xl font-bold tracking-wide mb-1" style={{ color: colors.textAccent }}>KETERSEDIAAN TEMPAT DUDUK</h1>
-          {/* ✅ Logo kecil di header — hanya HP (md:hidden), TV tetap pakai watermark */}
-          <div className="flex items-center justify-center gap-2">
+          {/* ✅ Logo di POJOK KIRI baris nama event — HP saja. Teks tetap center. */}
+          <div className="relative flex items-center justify-center min-h-[56px]">
             <img
               src={LOGO_URL}
-              alt="Logo"
-              className="w-9 h-9 md:hidden object-contain rounded-full bg-white/90 p-1 shadow-sm shrink-0"
+              alt="Logo Paroki"
+              className="absolute left-0 top-1/2 -translate-y-1/2 w-14 h-14 md:hidden object-contain rounded-full bg-white/90 p-1.5 shadow-md shrink-0"
               draggable={false}
-              onError={(e) => console.error('❌ LOGO GAGAL:', LOGO_URL, e)}
+              onError={(e) => console.error('❌ LOGO GAGAL LOAD:', LOGO_URL, e)}
             />
-            <h2 className="text-base md:text-2xl font-semibold" style={{ color: colors.textSecondary }}>
+            <h2
+              className="text-base md:text-2xl font-semibold text-center px-16 md:px-0"
+              style={{ color: colors.textSecondary }}
+            >
               {eventName || 'Event Tidak Ditemukan'}
             </h2>
           </div>  
