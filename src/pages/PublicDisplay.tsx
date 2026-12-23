@@ -37,23 +37,19 @@ export default function PublicDisplay() {
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  // ✅ Toggle Header (H) & Footer (F)
   const [showHeader, setShowHeader] = useState(true)
   const [showFooter, setShowFooter] = useState(true)
 
   const [currentIndex, setCurrentIndex] = useState(0)
   const [targetEventId, setTargetEventId] = useState<string | null>(null)
 
-  // ============================================================
-  // 1. RESOLVE EVENT AKTIF — ✅ FIX: order('created_at') bukan 'updated_at'
-  // ============================================================
   async function resolveActiveEventId(): Promise<string | null> {
     const { data, error } = await supabase
       .from('misa_events')
       .select('id')
       .eq('tenant_id', tenantId)
       .eq('status', 'active')
-      .order('created_at', { ascending: false })   // ✅ kolom yang ADA di DB
+      .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()
     if (error) {
@@ -63,9 +59,6 @@ export default function PublicDisplay() {
     return data?.id ?? null
   }
 
-  // ============================================================
-  // 2. FETCH DATA
-  // ============================================================
   async function fetchData(id: string) {
     try {
       setLoading(prev => areas.length === 0 ? true : prev)
@@ -154,9 +147,6 @@ export default function PublicDisplay() {
     }
   }
 
-  // ============================================================
-  // 3. USE EFFECT UTAMA (resolve + polling)
-  // ============================================================
   useEffect(() => {
     if (!eventId) return
     const currentEventId: string = eventId
@@ -194,9 +184,6 @@ export default function PublicDisplay() {
     return () => { mounted = false; clearInterval(interval) }
   }, [eventId])
 
-  // ============================================================
-  // 4. TOMBOL 'H' (header) & 'F' (footer)
-  // ============================================================
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'h' || e.key === 'H') setShowHeader(prev => !prev)
@@ -206,9 +193,6 @@ export default function PublicDisplay() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  // ============================================================
-  // 5. AUTO-ROTATE CAROUSEL
-  // ============================================================
   useEffect(() => {
     if (areas.length <= 1) return
     const timer = setInterval(() => {
@@ -253,29 +237,7 @@ export default function PublicDisplay() {
   return (
     <div className="h-screen bg-slate-950 text-slate-100 flex flex-col overflow-hidden">
 
-      {/* ============================================================ */}
-      {/* ✅ BADGE STATUS MENGAMBANG (floating) — tidak ikut ter-hide    */}
-      {/* ============================================================ */}
-      {eventStatus === 'active' && (
-        <div className="fixed top-3 left-3 z-30 inline-flex items-center gap-2 text-xs md:text-sm font-bold text-green-400 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-green-700/50 shadow-lg">
-          <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-          SEDANG BERLANGSUNG
-        </div>
-      )}
-      {eventStatus === 'completed' && (
-        <div className="fixed top-3 left-3 z-30 inline-flex items-center gap-2 text-xs md:text-sm font-bold text-slate-400 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-slate-700/50 shadow-lg">
-          SELESAI
-        </div>
-      )}
-      {eventStatus === 'draft' && (
-        <div className="fixed top-3 left-3 z-30 inline-flex items-center gap-2 text-xs md:text-sm font-bold text-yellow-500 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-yellow-700/50 shadow-lg">
-          DRAFT
-        </div>
-      )}
-
-      {/* ============================================================ */}
-      {/* STATUS GUARD (link per-event yang TIDAK aktif)               */}
-      {/* ============================================================ */}
+      {/* STATUS GUARD (link per-event yang TIDAK aktif) */}
       {!isLiveMode && eventStatus && eventStatus !== 'active' && (
         <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur flex items-center justify-center p-6">
           <div className="bg-slate-900 border border-slate-700 rounded-2xl p-8 md:p-12 max-w-lg text-center shadow-2xl">
@@ -318,8 +280,39 @@ export default function PublicDisplay() {
       {/* MAIN */}
       <main className="flex-1 min-h-0 relative w-full overflow-hidden">
 
+        {/* ============================================================ */}
+        {/* ✅ OVERLAY: badge status (kiri) + counter (kanan)             */}
+        {/*    absolute di MAIN => otomatis DI BAWAH header, seperti 1/12 */}
+        {/* ============================================================ */}
+        <div className="absolute top-3 left-3 right-3 z-30 flex items-start justify-between gap-2 pointer-events-none">
+          {eventStatus === 'active' && (
+            <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold text-green-400 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-green-700/50 shadow-lg">
+              <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+              SEDANG BERLANGSUNG
+            </div>
+          )}
+          {eventStatus === 'completed' && (
+            <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold text-slate-400 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-slate-700/50 shadow-lg">
+              SELESAI
+            </div>
+          )}
+          {eventStatus === 'draft' && (
+            <div className="inline-flex items-center gap-2 text-xs md:text-sm font-bold text-yellow-500 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full border border-yellow-700/50 shadow-lg">
+              DRAFT
+            </div>
+          )}
+
+          {/* Counter hanya di desktop (di mobile tidak ada carousel) */}
+          {areas.length > 0 && (
+            <div className="hidden md:inline-flex bg-black/60 backdrop-blur px-4 py-2 rounded-lg text-sm md:text-base text-slate-200 border border-slate-700 font-mono">
+              {safeIndex + 1} / {areas.length}
+            </div>
+          )}
+        </div>
+
         {/* MOBILE VIEW */}
-        <div className="block md:hidden h-full overflow-y-auto p-4 space-y-6 pb-24">
+        {/* ✅ pt-14 agar card pertama tidak tertutup badge overlay */}
+        <div className="block md:hidden h-full overflow-y-auto px-4 pt-14 pb-24 space-y-6">
           {areas.length === 0 ? (
             <div className="text-center text-slate-400 text-lg mt-10">Belum ada Area yang diaktifkan.</div>
           ) : (
@@ -431,16 +424,11 @@ export default function PublicDisplay() {
               )
             })}
           </div>
-
-          <div className="absolute top-4 right-4 z-10 bg-black/60 backdrop-blur px-4 py-2 rounded-lg text-sm md:text-base text-slate-200 border border-slate-700 font-mono">
-            {safeIndex + 1} / {areas.length}
-          </div>
+          {/* counter lama DIHAPUS (sudah pindah ke overlay di atas) */}
         </div>
       </main>
 
-      {/* ============================================================ */}
-      {/* ✅ FOOTER (toggle F) — diperlakukan sama seperti header        */}
-      {/* ============================================================ */}
+      {/* FOOTER (toggle F) */}
       {showFooter && (
         <footer className="bg-slate-900 border-t border-slate-800 p-3 md:p-4 z-20 flex-shrink-0">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-3 md:gap-6">
