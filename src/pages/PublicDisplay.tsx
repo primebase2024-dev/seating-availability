@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+//import logoUrl from '../assets/logo.png'
 
 const DEFAULT_TENANT_ID = '2a84f748-353a-4f1d-b2d0-6d57130792e2'
 const SLIDE_DURATION = 8000
@@ -400,14 +401,15 @@ export default function PublicDisplay() {
           <div className="flex items-center justify-center gap-2">
             <img
               src={LOGO_URL}
-              alt="Logo Paroki"
+              alt="Logo"
               className="w-9 h-9 md:hidden object-contain rounded-full bg-white/90 p-1 shadow-sm shrink-0"
               draggable={false}
+              onError={(e) => console.error('❌ LOGO GAGAL:', LOGO_URL, e)}
             />
             <h2 className="text-base md:text-2xl font-semibold" style={{ color: colors.textSecondary }}>
               {eventName || 'Event Tidak Ditemukan'}
             </h2>
-          </div>
+          </div>  
           <p className="text-xs md:text-lg mt-1" style={{ color: colors.textMuted }}>{eventDate} | Pukul {eventTime}</p>
           {isLiveMode && (
             <span className="block text-[10px] md:text-xs mt-1 font-mono" style={{ color: colors.textAccent }}>
@@ -425,14 +427,15 @@ export default function PublicDisplay() {
 
       {/* MAIN */}
       <main className="flex-1 min-h-0 relative w-full overflow-hidden">
-        {/* ✅ WATERMARK LOGO — hanya di desktop/TV, tidak di HP */}
-        <div className="hidden md:flex absolute inset-0 items-center justify-center pointer-events-none z-0 select-none">
+        {/* ✅ WATERMARK LOGO — TV/desktop, di ATAS card (z-40), pojok kanan bawah */}
+        <div className="hidden md:flex absolute bottom-4 right-4 z-40 pointer-events-none select-none">
           <img
             src={LOGO_URL}
-            alt=""
+            alt="Logo Paroki"
             aria-hidden="true"
-            className="w-[30vw] max-w-[500px] opacity-[0.06] grayscale contrast-150"
+            className="w-28 lg:w-40 xl:w-52 opacity-20 drop-shadow-lg"
             draggable={false}
+            onError={(e) => console.error('❌ LOGO GAGAL:', LOGO_URL, e)}
           />
         </div>
         {/* OVERLAY: badge status (kiri) + tema & counter (kanan) */}
